@@ -19,6 +19,7 @@
 @media(max-width:620px){.report-card{min-height:120px;padding:12px;gap:8px}.report-card>.report-view-button{padding:0 7px;font-size:8px}.report-preview-modal{padding:20px 14px}}
 .budget-workspace-heading{align-items:flex-end}
 .hidden{display:none!important}
+.summary-strip select{border:1px solid #e3e9e3;border-radius:5px;padding:4px 7px;background:#fff;color:#34453c;font:700 11px var(--sans)}
 .budget-back-link{display:inline-block;margin:0 0 12px;padding:0;border:0;background:transparent;cursor:pointer}
 .budget-workspace-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#fff;border:1px solid #ebefeb;border-radius:9px;margin-bottom:16px;padding:15px 17px}
 .budget-workspace-summary>div{padding:0 14px;border-right:1px solid #edf0ed}
@@ -32,7 +33,7 @@
 .budget-fund-tab.active{background:#fff;color:#3c7051;box-shadow:0 1px 4px #243c2d12}
 .budget-editor-panel{padding-top:16px}
 .budget-editor-panel>.panel-heading{padding:0 17px 13px}
-.budget-editor-table{min-width:890px}
+.budget-editor-table{min-width:1080px}
 .budget-editor-table th{padding:10px 12px}
 .budget-editor-table td{padding:8px 10px}
 .budget-editor-table .section-row td{background:#fafbfa;color:#849087;font-size:8px;font-weight:700;letter-spacing:.75px}
@@ -40,9 +41,42 @@
 .budget-editor-table .budget-line-name:focus,.budget-editor-table .budget-line-name:hover{border-color:#e3e9e3;background:#fff;outline-color:#82a28a}
 .budget-amount-input{display:flex;align-items:center;gap:4px;min-width:125px;border:1px solid #dfe7df;border-radius:5px;padding:0 7px;background:#fff;color:#829087}
 .budget-amount-input input{width:100%;height:31px;min-width:80px;border:0;background:transparent;color:#35463b;text-align:right;font:600 9px var(--sans);outline:0}
+.budget-percent-input{display:flex;align-items:center;gap:4px;min-width:82px;border:1px solid #dfe7df;border-radius:5px;padding:0 6px;background:#fff;color:#829087}
+.budget-percent-input input{width:100%;height:31px;min-width:48px;border:0;background:transparent;color:#35463b;text-align:right;font:600 9px var(--sans);outline:0}
+.budget-percent-input input:disabled{color:#a2aaa4}
+.change-down{color:#b77958;font-weight:600}
+.variance-favourable{color:#598061!important;font-weight:600}
+.variance-unfavourable{color:#b77958!important;font-weight:600}
 .budget-editor-table .account-code{white-space:nowrap}
 .budget-workspace-total{display:flex;justify-content:flex-end;align-items:center;gap:25px;padding:12px 18px;color:#536258;font-size:9px}
 .budget-workspace-total strong{min-width:125px;text-align:right;color:#34483a;font-size:12px}
+.extraordinary-review-panel{margin-top:15px;padding:16px 0 0}
+.extraordinary-review-panel>.panel-heading{padding:0 17px 13px}
+.extraordinary-review-panel .panel-heading p{margin:4px 0 0;color:#859087;font-size:9px}
+.extraordinary-review-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;padding:0 17px}
+.extraordinary-fund-review{min-width:0;border:1px solid #edf0ed;border-radius:7px;overflow:hidden}
+.extraordinary-fund-review h3{margin:0;padding:10px 11px;background:#f8faf8;color:#435349;font:700 10px var(--serif)}
+.extraordinary-fund-review table{min-width:520px}
+.extraordinary-fund-review th,.extraordinary-fund-review td{padding:8px}
+.budget-comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-top:15px}
+.budget-comparison-panel{min-width:0}
+.budget-comparison-panel .panel-heading{margin-bottom:12px}
+.budget-comparison-panel .chart-legend{display:flex;gap:14px;margin-bottom:11px;color:#829087;font-size:8px}
+.budget-comparison-panel .chart-legend span{display:flex;align-items:center;gap:5px}
+.chart-legend i{width:8px;height:8px;border-radius:3px}
+.chart-legend-actual{background:#d8c5a5}
+.chart-legend-proposed{background:#5d8665}
+.budget-comparison-chart{display:grid;gap:12px}
+.budget-chart-label{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
+.budget-chart-label strong{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4c5a50;font-size:8px;font-weight:600}
+.budget-chart-label small{color:#929c95;font-size:7px;text-align:right}
+.budget-chart-bars{display:grid;gap:3px}
+.budget-chart-bar{height:6px;min-width:2px;border-radius:4px}
+.budget-chart-bar.actual{background:#d8c5a5}
+.budget-chart-bar.proposed{background:#5d8665}
+.budget-comparison-panel .chart-legend{justify-content:flex-end}
+.budget-data-note{margin:8px 2px 0;color:#929c95;font-size:8px;text-align:right}
+@media(max-width:850px){.extraordinary-review-content,.budget-comparison-grid{grid-template-columns:1fr}}
 @media(max-width:620px){.budget-workspace-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:13px}.budget-workspace-summary>div{padding:0;border:0}.budget-workspace-summary>div:nth-child(even){border-left:1px solid #edf0ed;padding-left:11px}.budget-workspace-summary strong{font-size:11px}.budget-workspace-toolbar{align-items:stretch;flex-direction:column}.budget-fund-tabs{width:100%}.budget-fund-tab{flex:1;padding:8px 5px}.budget-workspace-heading{align-items:flex-start}.budget-workspace-heading .heading-actions{width:100%}}
 @media(max-width:1180px){.sidebar{width:220px}.main-area{margin-left:220px}.page-content{padding-left:25px;padding-right:25px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-grid,.lower-grid{grid-template-columns:minmax(0,1.55fr) minmax(250px,.85fr)}.report-grid,.import-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:850px){.sidebar{transform:translateX(-100%);transition:transform .22s ease;box-shadow:8px 0 30px rgba(25,42,32,.09)}.sidebar.open{transform:translateX(0)}.main-area{margin-left:0}.mobile-menu{display:block;border:0;background:none;color:#66736a;font-size:16px;margin-right:12px;cursor:pointer}.topbar{justify-content:flex-start;padding:0 17px}.crumb{flex:1}.topbar-actions{gap:10px}.dashboard-grid,.lower-grid{grid-template-columns:1fr}.page-content{padding:25px 20px}.funds-panel{min-height:290px}.page-heading h1{font-size:23px}}

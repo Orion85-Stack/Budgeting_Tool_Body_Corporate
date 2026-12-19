@@ -99,10 +99,85 @@ const budgetTemplates = {
     { type: 'expense', code: '6230', name: 'Generator replacement', prior: 44000, actual: 0, proposed: 46111 }
   ]
 };
+const extraordinaryTemplates = {
+  admin: [
+    { name: 'Unplanned plumbing repairs', actual: 18450, impact: 0 },
+    { name: 'Electrical fault repairs', actual: 27300, impact: 0 }
+  ],
+  reserve: [
+    { name: 'Emergency gate motor replacement', actual: 12800, impact: 0 },
+    { name: 'Lift controller repair', actual: 21500, impact: 0 }
+  ]
+};
 let budgetWorkspace = { admin: [], reserve: [] };
+let extraordinaryReview = { admin: [], reserve: [] };
 let activeBudgetFund = 'admin';
+let activeBudgetPageFund = 'admin';
+let selectedBudgetPeriod = '2026 / 27';
 const savedBudgetDraftKey = 'haven-ledger-budget-draft';
 let savedBudgetDraft = loadSavedBudgetDraft();
+
+function getPeriodBudgetLines(fund, period = selectedBudgetPeriod) {
+  const offset = Number(period.slice(0, 4)) - 2026;
+  return budgetTemplates[fund].map(line => {
+    if (offset === 0) return { ...line };
+    const factor = Math.pow(0.94, Math.abs(offset));
+    if (offset < 0) {
+      const proposed = line.prior * Math.pow(0.94, Math.abs(offset) - 1);
+      const prior = proposed * 0.94;
+      return { ...line, prior, actual: prior * (line.type === 'expense' ? 1.03 : 0.97), proposed };
+    }
+    const proposed = line.proposed * Math.pow(1.06, offset);
+    return { ...line, prior: line.proposed, actual: line.proposed * (line.type === 'expense' ? 1.03 : 0.97), proposed };
+  });
+}
+
+function periodBefore(period) {
+  const startYear = Number(period.slice(0, 4)) - 1;
+  return `${startYear} / ${String(startYear + 1).slice(-2)}`;
+}
+
+function formatSignedCurrency(amount) {
+  if (amount > 0) return `+ ${formatCurrency(amount)}`;
+  if (amount < 0) return `− ${formatCurrency(Math.abs(amount))}`;
+  return formatCurrency(0);
+}
+
+function netForPeriod(fund, period) {
+  return getPeriodBudgetLines(fund, period).reduce((net, line) => net + (line.type === 'income' ? line.proposed : -line.proposed), 0);
+}
+
+function renderExistingBudgetPage() {
+  const periodLines = getPeriodBudgetLines(activeBudgetPageFund);
+  const title = activeBudgetPageFund === 'admin' ? 'Administrative' : 'Reserve';
+  const previousPeriod = periodBefore(selectedBudgetPeriod);
+  document.getElementById('budget-page-estimate-label').textContent = `${selectedBudgetPeriod} ESTIMATE`;
+  document.getElementById('budget-page-fund-title').textContent = `${title} fund budget`;
+  document.getElementById('budget-page-prior-heading').textContent = `${previousPeriod} BUDGET`;
+  document.getElementById('budget-page-actual-heading').textContent = `${previousPeriod} ACTUAL`;
+  document.getElementById('budget-page-proposed-heading').textContent = `${selectedBudgetPeriod} PROPOSED`;
+  const status = document.getElementById('budget-page-status');
+  status.textContent = selectedBudgetPeriod === '2026 / 27' ? 'Draft in progress' : 'Approved';
+  status.classList.toggle('draft', selectedBudgetPeriod === '2026 / 27');
+  const categories = [
+    { type: 'income', label: 'INCOME' },
+    { type: 'expense', label: 'EXPENDITURE' }
+  ];
+  document.getElementById('budget-page-table-rows').innerHTML = categories.map(category => {
+    const rows = periodLines.filter(line => line.type === category.type);
+    return `<tr class="section-row"><td colspan="6">${category.label}</td></tr>${rows.map(line => {
+      const change = line.prior ? ((line.proposed - line.prior) / line.prior) * 100 : 0;
+      return `<tr><td><span class="account-code">${escapeHtml(line.code)}</span> ${escapeHtml(line.name)}</td><td>${formatCurrency(line.prior)}</td><td>${formatCurrency(line.actual)}</td><td><strong>${formatCurrency(line.proposed)}</strong></td><td><span class="${change >= 0 ? 'change-up' : 'change-down'}">${change >= 0 ? '+' : ''}${change.toFixed(1)}%</span></td><td>···</td></tr>`;
+    }).join('')}`;
+  }).join('');
+  const income = periodLines.filter(line => line.type === 'income').reduce((sum, line) => sum + line.proposed, 0);
+  const expenses = periodLines.filter(line => line.type === 'expense').reduce((sum, line) => sum + line.proposed, 0);
+  const totalRow = `<tr class="total-row"><td>NET OPERATING SURPLUS</td><td></td><td></td><td>${formatCurrency(income - expenses)}</td><td></td><td></td></tr>`;
+  document.getElementById('budget-page-table-rows').insertAdjacentHTML('beforeend', totalRow);
+  document.getElementById('budget-page-admin-total').textContent = formatCurrency(netForPeriod('admin', selectedBudgetPeriod));
+  document.getElementById('budget-page-reserve-total').textContent = formatCurrency(netForPeriod('reserve', selectedBudgetPeriod));
+  document.querySelectorAll('.tabs [data-tab]').forEach(tab => tab.classList.toggle('active', tab.dataset.tab === `${activeBudgetPageFund}-budget`));
+}
 
 function loadSavedBudgetDraft() {
   try {
@@ -122,6 +197,7 @@ function saveBudgetDraft() {
   const draft = {
     year: document.getElementById('budget-workspace-year').textContent,
     funds: JSON.parse(JSON.stringify(budgetWorkspace)),
+    extraordinary: JSON.parse(JSON.stringify(extraordinaryReview)),
     activeFund: activeBudgetFund,
     savedAt: new Date().toISOString()
   };
@@ -138,6 +214,7 @@ function saveBudgetDraft() {
 function openSavedBudgetDraft() {
   if (!savedBudgetDraft) return;
   budgetWorkspace = JSON.parse(JSON.stringify(savedBudgetDraft.funds));
+  extraordinaryReview = savedBudgetDraft.extraordinary ? JSON.parse(JSON.stringify(savedBudgetDraft.extraordinary)) : JSON.parse(JSON.stringify(extraordinaryTemplates));
   activeBudgetFund = savedBudgetDraft.activeFund === 'reserve' ? 'reserve' : 'admin';
   document.getElementById('budget-workspace-year').textContent = savedBudgetDraft.year;
   renderBudgetWorkspace();
@@ -165,6 +242,7 @@ function updateBudgetWorkspaceTotals() {
   document.getElementById('workspace-net-total').textContent = formatCurrency(admin.income + reserve.income - admin.expense - reserve.expense);
   document.getElementById('workspace-fund-total').textContent = formatCurrency(active.income - active.expense);
   document.getElementById('workspace-fund-total-label').textContent = `${activeBudgetFund === 'admin' ? 'Administrative' : 'Reserve'} fund net ${active.income - active.expense < 0 ? 'deficit' : 'surplus'}`;
+  renderBudgetComparisons();
 }
 
 function renderBudgetWorkspace() {
@@ -177,18 +255,54 @@ function renderBudgetWorkspace() {
   body.innerHTML = sections.map(section => {
     const sectionRows = rows.map((line, index) => ({ line, index })).filter(item => item.line.type === section.type);
     if (!sectionRows.length) return '';
-    return `<tr class="section-row"><td colspan="7">${section.label}</td></tr>${sectionRows.map(({ line, index }) => `<tr><td class="account-code">${escapeHtml(line.code || '—')}</td><td><input class="budget-line-name" aria-label="Budget account name" data-budget-name="${index}" value="${escapeHtml(line.name)}"></td><td>${formatCurrency(line.prior)}</td><td>${formatCurrency(line.actual)}</td><td><div class="budget-amount-input"><span>R</span><input type="number" min="0" step="0.01" aria-label="Proposed annual budget for ${escapeHtml(line.name)}" data-budget-amount="${index}" value="${Number(line.proposed) || 0}"></div></td><td>${formatCurrency((Number(line.proposed) || 0) / 12)}</td><td><button class="row-action" data-budget-remove="${index}" aria-label="Remove ${escapeHtml(line.name)}">×</button></td></tr>`).join('')}`;
+    return `<tr class="section-row"><td colspan="9">${section.label}</td></tr>${sectionRows.map(({ line, index }) => {
+      const varianceClass = line.type === 'expense' ? (line.actual > line.prior ? 'variance-unfavourable' : 'variance-favourable') : (line.actual < line.prior ? 'variance-unfavourable' : 'variance-favourable');
+      const increase = line.prior ? ((line.proposed / line.prior) - 1) * 100 : '';
+      return `<tr><td class="account-code">${escapeHtml(line.code || '—')}</td><td><input class="budget-line-name" aria-label="Budget account name" data-budget-name="${index}" value="${escapeHtml(line.name)}"></td><td>${formatCurrency(line.prior)}</td><td>${formatCurrency(line.actual)}</td><td class="${varianceClass}">${formatSignedCurrency(line.actual - line.prior)}</td><td><div class="budget-percent-input"><input type="number" min="-100" step="0.1" aria-label="Increase percentage for ${escapeHtml(line.name)}" data-budget-increase="${index}" value="${increase === '' ? '' : increase.toFixed(1)}" ${line.prior ? '' : 'disabled placeholder="—"'}><span>%</span></div></td><td><div class="budget-amount-input"><span>R</span><input type="number" min="0" step="0.01" aria-label="Proposed annual budget for ${escapeHtml(line.name)}" data-budget-amount="${index}" value="${Number(line.proposed) || 0}"></div></td><td class="budget-monthly-estimate">${formatCurrency((Number(line.proposed) || 0) / 12)}</td><td><button class="row-action" data-budget-remove="${index}" aria-label="Remove ${escapeHtml(line.name)}">×</button></td></tr>`;
+    }).join('')}`;
   }).join('');
   document.querySelectorAll('[data-budget-fund]').forEach(tab => tab.classList.toggle('active', tab.dataset.budgetFund === activeBudgetFund));
   const fundName = activeBudgetFund === 'admin' ? 'Administrative' : 'Reserve';
   document.getElementById('workspace-fund-title').textContent = `${fundName} fund budget`;
   document.getElementById('workspace-fund-eyebrow').textContent = `${fundName.toUpperCase()} FUND · DRAFT`;
   updateBudgetWorkspaceTotals();
+  renderExtraordinaryReview();
+}
+
+function currentPeriodForBudget() {
+  const startYear = Number(document.getElementById('budget-workspace-year').textContent.slice(0, 4));
+  if (!startYear) return selectedBudgetPeriod;
+  return `${startYear - 1} / ${String(startYear).slice(-2)}`;
+}
+
+function renderExtraordinaryReview() {
+  const periodLabel = currentPeriodForBudget();
+  document.getElementById('extraordinary-period-label').textContent = periodLabel;
+  document.getElementById('extraordinary-review-content').innerHTML = ['admin', 'reserve'].map(fund => {
+    const fundName = fund === 'admin' ? 'Administrative fund' : 'Reserve fund';
+    const rows = extraordinaryReview[fund].map((item, index) => `<tr><td>${escapeHtml(item.name)}</td><td>${formatCurrency(item.actual)}</td><td><div class="budget-amount-input"><span>R</span><input type="number" min="0" step="0.01" aria-label="Next budget impact to consider for ${escapeHtml(item.name)}" data-extra-fund="${fund}" data-extra-index="${index}" value="${Number(item.impact) || 0}"></div></td></tr>`).join('');
+    return `<div class="extraordinary-fund-review"><h3>${fundName}</h3><div class="table-scroll"><table><thead><tr><th>UNPLANNED ITEM</th><th>${escapeHtml(periodLabel)} ACTUAL</th><th>IMPACT TO CONSIDER NEXT YEAR</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  }).join('');
+}
+
+function renderBudgetComparisons() {
+  ['admin', 'reserve'].forEach(fund => {
+    const lines = budgetWorkspace[fund];
+    const chart = document.getElementById(`${fund}-budget-chart`);
+    if (!chart) return;
+    const maxValue = Math.max(1, ...lines.flatMap(line => [Number(line.actual) || 0, Number(line.proposed) || 0]));
+    chart.innerHTML = lines.map(line => {
+      const actualWidth = Math.max(0, Math.min(100, (Number(line.actual) / maxValue) * 100));
+      const proposedWidth = Math.max(0, Math.min(100, (Number(line.proposed) / maxValue) * 100));
+      return `<div class="budget-chart-row"><div class="budget-chart-label"><strong>${escapeHtml(line.name)}</strong><small>Actual ${formatCurrency(line.actual)} · Proposed ${formatCurrency(line.proposed)}</small></div><div class="budget-chart-bars"><div class="budget-chart-bar actual" style="width:${actualWidth}%" aria-label="Current actual ${formatCurrency(line.actual)}"></div><div class="budget-chart-bar proposed" style="width:${proposedWidth}%" aria-label="Proposed budget ${formatCurrency(line.proposed)}"></div></div></div>`;
+    }).join('');
+  });
 }
 
 function openBudgetWorkspace(year, copySource) {
   const useExisting = !copySource.toLowerCase().includes('blank');
-  budgetWorkspace = Object.fromEntries(Object.entries(budgetTemplates).map(([fund, rows]) => [fund, rows.map(row => ({ ...row, prior: useExisting ? row.prior : 0, actual: useExisting ? row.actual : 0, proposed: useExisting ? row.proposed : 0 }))]));
+  budgetWorkspace = Object.fromEntries(Object.keys(budgetTemplates).map(fund => [fund, getPeriodBudgetLines(fund).map(line => ({ ...line, prior: line.proposed, actual: line.proposed * (line.type === 'expense' ? 0.94 : 0.97), proposed: useExisting ? line.proposed : 0 }))]));
+  extraordinaryReview = JSON.parse(JSON.stringify(extraordinaryTemplates));
   activeBudgetFund = 'admin';
   document.getElementById('budget-workspace-year').textContent = year || 'New financial year';
   renderBudgetWorkspace();
@@ -285,6 +399,11 @@ function openFormModal(action, unitCode) {
   modalTitle.textContent = form.title;
   modalCopy.textContent = form.copy;
   modalFields.innerHTML = form.fields;
+  if (action === 'new-budget') {
+    const startYear = Number(selectedBudgetPeriod.slice(0, 4)) + 1;
+    modalFields.querySelector('[name="year"]').value = `${startYear} / ${String(startYear + 1).slice(-2)}`;
+    modalFields.querySelector('[name="start"]').value = `${startYear}-10-01`;
+  }
   const reportSelect = modalFields.querySelector('select[name="report"]');
   if (reportSelect && selectedReport) {
     reportSelect.value = selectedReport;
@@ -356,12 +475,14 @@ document.querySelectorAll('[data-action]').forEach(button => button.addEventList
 document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
   document.querySelectorAll('.tab').forEach(item => item.classList.remove('active'));
   tab.classList.add('active');
-  const title = document.querySelector('.budget-table')?.closest('.panel')?.querySelector('h2');
-  if (title) title.textContent = tab.dataset.tab === 'reserve-budget' ? 'Reserve fund budget' : 'Administrative fund budget';
-  if (tab.dataset.tab === 'reserve-budget') {
-    toastMessage('Reserve fund schedule selected. Sample figures shown for this draft.');
-  }
+  activeBudgetPageFund = tab.dataset.tab === 'reserve-budget' ? 'reserve' : 'admin';
+  renderExistingBudgetPage();
 }));
+
+document.getElementById('budget-period-select').addEventListener('change', event => {
+  selectedBudgetPeriod = event.target.value;
+  renderExistingBudgetPage();
+});
 
 document.querySelectorAll('[data-budget-fund]').forEach(tab => tab.addEventListener('click', () => {
   activeBudgetFund = tab.dataset.budgetFund;
@@ -370,15 +491,34 @@ document.querySelectorAll('[data-budget-fund]').forEach(tab => tab.addEventListe
 
 document.getElementById('budget-editor-rows').addEventListener('input', event => {
   const amountIndex = event.target.dataset.budgetAmount;
+  const increaseIndex = event.target.dataset.budgetIncrease;
   const nameIndex = event.target.dataset.budgetName;
   if (amountIndex !== undefined) {
-    budgetWorkspace[activeBudgetFund][Number(amountIndex)].proposed = Math.max(0, Number(event.target.value) || 0);
-    const monthlyCell = event.target.closest('tr').cells[5];
-    monthlyCell.textContent = formatCurrency(budgetWorkspace[activeBudgetFund][Number(amountIndex)].proposed / 12);
+    const line = budgetWorkspace[activeBudgetFund][Number(amountIndex)];
+    line.proposed = Math.max(0, Number(event.target.value) || 0);
+    const increaseInput = event.target.closest('tr').querySelector('[data-budget-increase]');
+    if (increaseInput && line.prior) increaseInput.value = (((line.proposed / line.prior) - 1) * 100).toFixed(1);
+    event.target.closest('tr').querySelector('.budget-monthly-estimate').textContent = formatCurrency(line.proposed / 12);
+    updateBudgetWorkspaceTotals();
+  } else if (increaseIndex !== undefined) {
+    const line = budgetWorkspace[activeBudgetFund][Number(increaseIndex)];
+    if (!line.prior || event.target.value === '') return;
+    line.proposed = Math.max(0, line.prior * (1 + Number(event.target.value) / 100));
+    const row = event.target.closest('tr');
+    row.querySelector('[data-budget-amount]').value = line.proposed.toFixed(2);
+    row.querySelector('.budget-monthly-estimate').textContent = formatCurrency(line.proposed / 12);
     updateBudgetWorkspaceTotals();
   } else if (nameIndex !== undefined) {
     budgetWorkspace[activeBudgetFund][Number(nameIndex)].name = event.target.value;
+    renderBudgetComparisons();
   }
+});
+
+document.getElementById('extraordinary-review-content').addEventListener('input', event => {
+  const fund = event.target.dataset.extraFund;
+  const index = event.target.dataset.extraIndex;
+  if (fund === undefined || index === undefined) return;
+  extraordinaryReview[fund][Number(index)].impact = Math.max(0, Number(event.target.value) || 0);
 });
 
 document.getElementById('budget-editor-rows').addEventListener('click', event => {
@@ -626,4 +766,6 @@ function reserveLevyForUnit(unitCode) { return unitValue(unitCode, 'reserveLevy'
 function shareForUnit(unitCode) { return unitValue(unitCode, 'share') || '0.0000'; }
 function euaForUnit(unitCode) { return unitValue(unitCode, 'eua'); }
 
+selectedBudgetPeriod = document.getElementById('budget-period-select').value;
+renderExistingBudgetPage();
 showPage(window.location.hash.slice(1) || 'dashboard');
