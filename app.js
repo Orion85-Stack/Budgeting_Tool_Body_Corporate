@@ -15,7 +15,7 @@ let toastTimer;
 let modalAction = 'import';
 
 const pageNames = {
-  dashboard: 'Overview', budgets: 'Budgets', transactions: 'Transactions',
+  dashboard: 'Overview', units: 'Units', budgets: 'Budgets', transactions: 'Transactions',
   accounts: 'Chart of accounts', maintenance: 'Reserve planner',
   reports: 'Reports & exports', imports: 'Data imports'
 };
@@ -49,7 +49,7 @@ function openImportModal() {
   modalBackdrop.classList.add('open');
 }
 
-function openFormModal(action) {
+function openFormModal(action, unitCode) {
   modalAction = action;
   dropZone.classList.add('hidden');
   filePreview.classList.add('hidden');
@@ -80,6 +80,18 @@ function openFormModal(action) {
       cta: 'Add to plan',
       fields: '<label>Asset or component<input required name="asset" placeholder="e.g. Roof waterproofing"></label><div class="form-row"><label>Expected year<input required name="year" type="number" value="2028" min="2026" max="2040"></label><label>Estimated cost (R)<input required name="cost" type="number" min="0" step="1000" placeholder="0"></label></div><div class="form-row"><label>Expected useful life (years)<input name="life" type="number" min="1" value="10"></label><label>Current condition<select name="condition"><option>Good</option><option>Fair</option><option>Needs attention</option></select></label></div>'
     },
+    'new-unit': {
+      title: 'Add a unit',
+      copy: 'Add the registered owner and indicate whether the unit is owner-occupied or rented.',
+      cta: 'Add unit',
+      fields: '<div class="form-row"><label>Unit / section number<input required name="unit" placeholder="e.g. Unit 09"></label><label>Unit type<select name="type"><option>Residential</option><option>Commercial</option><option>Utility</option></select></label></div><label>Occupancy type<select name="occupancy" class="occupancy-select"><option value="owner">Owner occupied</option><option value="tenant">Tenant occupied / rented</option></select></label><div class="form-section-title">REGISTERED OWNER</div><div class="form-row"><label>Owner name / entity<input required name="owner" placeholder="Registered owner"></label><label>Owner phone<input name="ownerPhone" type="tel" placeholder="Contact number"></label></div><label>Owner email<input name="ownerEmail" type="email" placeholder="owner@example.com"></label><div class="conditional-fields tenant-fields hidden"><div class="form-section-title">TENANT / RENTER</div><div class="form-row"><label>Tenant name<input name="tenant" placeholder="Tenant name"></label><label>Tenant phone<input name="tenantPhone" type="tel" placeholder="Contact number"></label></div><label>Tenant email<input name="tenantEmail" type="email" placeholder="tenant@example.com"></label></div><div class="form-section-title">MONTHLY LEVY ALLOCATION</div><div class="form-row"><label>Administrative component (R)<input name="adminLevy" class="levy-input" data-levy-admin type="number" min="0" step="0.01" placeholder="0.00"></label><label>Reserve component (R)<input name="reserveLevy" class="levy-input" data-levy-reserve type="number" min="0" step="0.01" placeholder="0.00"></label></div><div class="form-row"><label>Full monthly levy (R)<input readonly data-levy-total value="R 0.00"></label><label>Share of scheme total<input readonly data-levy-share value="0.0000%"></label></div><div class="form-row"><label>Participation quota (%)<input required name="pq" type="number" min="0" max="100" step="0.0001" placeholder="0.0000"></label><label>Exclusive-use areas<input name="eua" placeholder="e.g. Parking P09"></label></div>'
+    },
+    'edit-unit': {
+      title: `Edit ${unitCode || 'unit'}`,
+      copy: 'Update registered owner, occupancy, tenant and levy details for this unit.',
+      cta: 'Save changes',
+      fields: `<div class="form-row"><label>Unit / section number<input required name="unit" value="${escapeHtml(unitCode || 'Unit 01')}"></label><label>Unit type<select name="type"><option selected>Residential</option><option>Commercial</option><option>Utility</option></select></label></div><label>Occupancy type<select name="occupancy" class="occupancy-select"><option value="owner" ${occupancyForUnit(unitCode) === 'owner' ? 'selected' : ''}>Owner occupied</option><option value="tenant" ${occupancyForUnit(unitCode) === 'tenant' ? 'selected' : ''}>Tenant occupied / rented</option></select></label><div class="form-section-title">REGISTERED OWNER</div><div class="form-row"><label>Owner name / entity<input required name="owner" value="${escapeHtml(ownerForUnit(unitCode))}"></label><label>Owner phone<input name="ownerPhone" type="tel" value="${escapeHtml(phoneForUnit(unitCode))}"></label></div><label>Owner email<input name="ownerEmail" type="email" value="${escapeHtml(emailForUnit(unitCode))}"></label><div class="conditional-fields tenant-fields ${occupancyForUnit(unitCode) === 'tenant' ? '' : 'hidden'}"><div class="form-section-title">TENANT / RENTER</div><div class="form-row"><label>Tenant name<input name="tenant" value="${escapeHtml(tenantForUnit(unitCode))}" placeholder="Tenant name"></label><label>Tenant phone<input name="tenantPhone" type="tel" value="${escapeHtml(tenantPhoneForUnit(unitCode))}" placeholder="Contact number"></label></div><label>Tenant email<input name="tenantEmail" type="email" value="${escapeHtml(tenantEmailForUnit(unitCode))}" placeholder="tenant@example.com"></label></div><div class="form-section-title">MONTHLY LEVY ALLOCATION</div><div class="form-row"><label>Administrative component (R)<input name="adminLevy" class="levy-input" data-levy-admin type="number" min="0" step="0.01" value="${adminLevyForUnit(unitCode)}"></label><label>Reserve component (R)<input name="reserveLevy" class="levy-input" data-levy-reserve type="number" min="0" step="0.01" value="${reserveLevyForUnit(unitCode)}"></label></div><div class="form-row"><label>Full monthly levy (R)<input readonly data-levy-total value="R ${levyForUnit(unitCode)}"></label><label>Share of scheme total<input readonly data-levy-share value="${shareForUnit(unitCode)}%"></label></div><div class="form-row"><label>Participation quota (%)<input required name="pq" type="number" min="0" max="100" step="0.0001" value="${pqForUnit(unitCode)}"></label><label>Exclusive-use areas<input name="eua" value="${escapeHtml(euaForUnit(unitCode))}"></label></div><label>Status<select name="status"><option selected>Active</option><option>Inactive</option></select></label>`
+    },
     'export': {
       title: 'Export a report',
       copy: 'Choose the report and file format for your download.',
@@ -92,6 +104,27 @@ function openFormModal(action) {
   modalTitle.textContent = form.title;
   modalCopy.textContent = form.copy;
   modalFields.innerHTML = form.fields;
+  const occupancySelect = modalFields.querySelector('.occupancy-select');
+  if (occupancySelect) {
+    const tenantFields = modalFields.querySelector('.tenant-fields');
+    const updateTenantFields = () => tenantFields.classList.toggle('hidden', occupancySelect.value !== 'tenant');
+    occupancySelect.addEventListener('change', updateTenantFields);
+    updateTenantFields();
+  }
+  const adminLevyInput = modalFields.querySelector('[data-levy-admin]');
+  const reserveLevyInput = modalFields.querySelector('[data-levy-reserve]');
+  if (adminLevyInput && reserveLevyInput) {
+    const totalOutput = modalFields.querySelector('[data-levy-total]');
+    const shareOutput = modalFields.querySelector('[data-levy-share]');
+    const updateLevyCalculation = () => {
+      const total = (parseFloat(adminLevyInput.value) || 0) + (parseFloat(reserveLevyInput.value) || 0);
+      totalOutput.value = `R ${total.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      shareOutput.value = `${(total / 106666.67 * 100).toFixed(4)}%`;
+    };
+    adminLevyInput.addEventListener('input', updateLevyCalculation);
+    reserveLevyInput.addEventListener('input', updateLevyCalculation);
+    updateLevyCalculation();
+  }
   continueImport.innerHTML = `${form.cta} <span>→</span>`;
   modalBackdrop.classList.add('open');
 }
@@ -112,7 +145,11 @@ document.querySelectorAll('[data-action]').forEach(button => button.addEventList
     openImportModal();
     return;
   }
-  if (['new-budget', 'new-transaction', 'new-account', 'new-asset', 'export'].includes(action)) {
+  if (action === 'edit-unit') {
+    openFormModal(action, button.dataset.unit);
+    return;
+  }
+  if (['new-budget', 'new-transaction', 'new-account', 'new-asset', 'new-unit', 'export'].includes(action)) {
     openFormModal(action);
     return;
   }
@@ -177,10 +214,12 @@ continueImport.addEventListener('click', () => {
       return;
     }
     const messages = {
-      'new-budget': 'Budget draft created in this prototype.',
-      'new-transaction': 'Transaction recorded in this prototype.',
-      'new-account': 'Account added in this prototype.',
-      'new-asset': 'Maintenance item added in this prototype.',
+      'new-budget': 'Budget form preview complete. Saving will be connected in the backend phase.',
+      'new-transaction': 'Transaction form preview complete. Saving will be connected in the backend phase.',
+      'new-account': 'Account form preview complete. Saving will be connected in the backend phase.',
+      'new-asset': 'Maintenance form preview complete. Saving will be connected in the backend phase.',
+      'new-unit': 'Unit form preview complete. Saving will be connected in the backend phase.',
+      'edit-unit': 'Unit edit preview complete. Saving will be connected in the backend phase.',
       'export': 'Your export will be prepared when report generation is connected.'
     };
     closeModal();
@@ -200,5 +239,43 @@ function formatSize(bytes) {
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }
+
+function ownerForUnit(unitCode) {
+  const owners = {
+    'Unit 01': 'Alexandra Mokoena', 'Unit 02': 'Daniel Jacobs',
+    'Unit 03': 'Thandiwe Nkosi', 'Unit 04': 'Maplewood Holdings (Pty) Ltd',
+    'Unit 05': 'Fatima Khan', 'Unit 06': 'Michael van der Merwe',
+    'Unit 07': 'Sarah Pillay', 'Unit 08': 'Robert Dlamini'
+  };
+  return owners[unitCode] || '';
+}
+
+const sampleUnitDetails = {
+  'Unit 01': { occupancy: 'owner', phone: '082 555 0101', email: 'alex.mokoena@example.com', tenant: '', tenantPhone: '', tenantEmail: '', pq: '2.0840', adminLevy: '1792.24', reserveLevy: '430.69', levy: '2222.93', share: '2.0840', eua: 'Parking P01' },
+  'Unit 02': { occupancy: 'tenant', phone: '082 555 0102', email: 'd.jacobs@example.com', tenant: 'Priya Nair', tenantPhone: '082 555 0122', tenantEmail: 'priya.nair@example.com', pq: '1.9680', adminLevy: '1692.48', reserveLevy: '406.72', levy: '2099.20', share: '1.9680', eua: 'Parking P02, Store S02' },
+  'Unit 03': { occupancy: 'owner', phone: '082 555 0103', email: 't.nkosi@example.com', tenant: '', tenantPhone: '', tenantEmail: '', pq: '2.1460', adminLevy: '1845.56', reserveLevy: '443.55', levy: '2289.11', share: '2.1460', eua: 'Parking P03' },
+  'Unit 04': { occupancy: 'tenant', phone: '011 555 0104', email: 'accounts@maplewood.co.za', tenant: 'James Khumalo', tenantPhone: '082 555 0144', tenantEmail: 'j.khumalo@example.com', pq: '2.0120', adminLevy: '1730.32', reserveLevy: '415.81', levy: '2146.13', share: '2.0120', eua: 'Parking P04, Garden G04' },
+  'Unit 05': { occupancy: 'owner', phone: '082 555 0105', email: 'fatima.khan@example.com', tenant: '', tenantPhone: '', tenantEmail: '', pq: '2.2050', adminLevy: '1896.30', reserveLevy: '455.83', levy: '2352.13', share: '2.2050', eua: 'Parking P05' },
+  'Unit 06': { occupancy: 'tenant', phone: '082 555 0106', email: 'michael.vdm@example.com', tenant: 'Lerato Molefe', tenantPhone: '082 555 0166', tenantEmail: '', pq: '1.9240', adminLevy: '1654.64', reserveLevy: '397.63', levy: '2052.27', share: '1.9240', eua: 'Parking P06' },
+  'Unit 07': { occupancy: 'owner', phone: '082 555 0107', email: 's.pillay@example.com', tenant: '', tenantPhone: '', tenantEmail: '', pq: '2.0710', adminLevy: '1781.06', reserveLevy: '428.01', levy: '2209.07', share: '2.0710', eua: 'Parking P07' },
+  'Unit 08': { occupancy: 'owner', phone: '082 555 0108', email: 'r.dlamini@example.com', tenant: '', tenantPhone: '', tenantEmail: '', pq: '2.1080', adminLevy: '1812.88', reserveLevy: '435.49', levy: '2248.37', share: '2.1080', eua: 'Parking P08' }
+};
+
+function unitValue(unitCode, key) {
+  return (sampleUnitDetails[unitCode] || {})[key] || '';
+}
+
+function occupancyForUnit(unitCode) { return unitValue(unitCode, 'occupancy') || 'owner'; }
+function phoneForUnit(unitCode) { return unitValue(unitCode, 'phone'); }
+function emailForUnit(unitCode) { return unitValue(unitCode, 'email'); }
+function tenantForUnit(unitCode) { return unitValue(unitCode, 'tenant'); }
+function tenantPhoneForUnit(unitCode) { return unitValue(unitCode, 'tenantPhone'); }
+function tenantEmailForUnit(unitCode) { return unitValue(unitCode, 'tenantEmail'); }
+function pqForUnit(unitCode) { return unitValue(unitCode, 'pq') || '0.0000'; }
+function levyForUnit(unitCode) { return unitValue(unitCode, 'levy') || '0.00'; }
+function adminLevyForUnit(unitCode) { return unitValue(unitCode, 'adminLevy') || '0.00'; }
+function reserveLevyForUnit(unitCode) { return unitValue(unitCode, 'reserveLevy') || '0.00'; }
+function shareForUnit(unitCode) { return unitValue(unitCode, 'share') || '0.0000'; }
+function euaForUnit(unitCode) { return unitValue(unitCode, 'eua'); }
 
 showPage(window.location.hash.slice(1) || 'dashboard');

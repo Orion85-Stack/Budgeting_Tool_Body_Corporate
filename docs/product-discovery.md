@@ -3,6 +3,7 @@
 ## Confirmed so far
 
 - **Primary users:** body corporate trustees and the managing agent.
+- **Scheme register:** include a Units workspace sheet with unit/section details, occupancy type (owner-occupied or tenant-occupied), registered owner details, separate tenant details where applicable, administrative and reserve monthly levy components, combined monthly levy, each unit's percentage share of the scheme-wide monthly levy, and the ability to edit those details.
 - **Data entry:** users need to upload data from Excel and CSV files.
 - **Account setup:** import account codes and balances from the trial balance. General ledger detail can also be uploaded where available.
 - **Budgeting:** prepare budgets in the app and export them.
@@ -14,7 +15,7 @@
 
 The first version should help trustees and managing agents prepare and monitor one body's corporate budget. It should support importing trial balance account codes and balances, optionally importing detailed general ledger records, preparing separate administrative and reserve fund budgets, recording actual transactions, and comparing actuals with budget. Budget schedules should be exportable.
 
-The initial front-end draft uses sample data and demonstrates the proposed screens and navigation. It includes draft entry forms and an upload selection flow for review. File processing, persistence, authentication and reporting calculations will be connected during the backend phase after the pages are reviewed.
+The initial front-end draft uses sample data and demonstrates the proposed screens and navigation, including a Units register and edit-unit form with owner/tenant occupancy fields. It includes draft entry forms and an upload selection flow for review. File processing, persistence, authentication and reporting calculations will be connected during the backend phase after the pages are reviewed.
 
 ## Regulatory requirements to reflect in the product
 
