@@ -78,7 +78,7 @@ const pageNames = {
   dashboard: 'Overview', units: 'Units', budgets: 'Budgets', transactions: 'Transactions',
   accounts: 'Chart of accounts', maintenance: 'Reserve planner',
   reports: 'Reports & exports', imports: 'Data imports', settings: 'Scheme settings',
-  'budget-workspace': 'Budget editor'
+  'budget-workspace': 'Budget editor', 'budget-pnl': 'Proposed Profit & Loss'
 };
 
 const budgetTemplates = {
@@ -113,6 +113,7 @@ let budgetWorkspace = { admin: [], reserve: [] };
 let extraordinaryReview = { admin: [], reserve: [] };
 let activeBudgetFund = 'admin';
 let activeBudgetPageFund = 'admin';
+let activeProfitLossFund = 'admin';
 let selectedBudgetPeriod = '2026 / 27';
 const savedBudgetDraftKey = 'haven-ledger-budget-draft';
 let savedBudgetDraft = loadSavedBudgetDraft();
@@ -297,6 +298,47 @@ function renderBudgetComparisons() {
       return `<div class="budget-chart-row"><div class="budget-chart-label"><strong>${escapeHtml(line.name)}</strong><small>Actual ${formatCurrency(line.actual)} · Proposed ${formatCurrency(line.proposed)}</small></div><div class="budget-chart-bars"><div class="budget-chart-bar actual" style="width:${actualWidth}%" aria-label="Current actual ${formatCurrency(line.actual)}"></div><div class="budget-chart-bar proposed" style="width:${proposedWidth}%" aria-label="Proposed budget ${formatCurrency(line.proposed)}"></div></div></div>`;
     }).join('');
   });
+}
+
+function formatProfitLossAmount(type, amount) {
+  const value = Math.abs(Number(amount) || 0) * (type === 'expense' ? -1 : 1);
+  return value < 0 ? `− ${formatCurrency(Math.abs(value))}` : formatCurrency(value);
+}
+
+function formatProfitLossNet(amount) {
+  return amount < 0 ? `− ${formatCurrency(Math.abs(amount))}` : formatCurrency(amount);
+}
+
+function renderBudgetProfitLoss() {
+  const fundName = activeProfitLossFund === 'admin' ? 'Administrative' : 'Reserve';
+  const lines = budgetWorkspace[activeProfitLossFund];
+  const income = lines.filter(line => line.type === 'income');
+  const expenses = lines.filter(line => line.type === 'expense');
+  const totals = lines.reduce((result, line) => {
+    const key = line.type;
+    result[`${key}Actual`] += Number(line.actual) || 0;
+    result[`${key}Proposed`] += Number(line.proposed) || 0;
+    return result;
+  }, { incomeActual: 0, incomeProposed: 0, expenseActual: 0, expenseProposed: 0 });
+  const actualNet = totals.incomeActual - totals.expenseActual;
+  const proposedNet = totals.incomeProposed - totals.expenseProposed;
+  document.getElementById('pnl-current-period').textContent = currentPeriodForBudget();
+  document.getElementById('pnl-budget-year').textContent = document.getElementById('budget-workspace-year').textContent;
+  document.getElementById('pnl-fund-eyebrow').textContent = `${fundName.toUpperCase()} FUND`;
+  document.getElementById('pnl-fund-title').textContent = `${fundName} fund`;
+  document.getElementById('pnl-actual-net').textContent = formatProfitLossNet(actualNet);
+  document.getElementById('pnl-proposed-net').textContent = formatProfitLossNet(proposedNet);
+  document.getElementById('pnl-proposed-monthly').textContent = formatProfitLossNet(proposedNet / 12);
+  document.querySelectorAll('[data-pnl-fund]').forEach(tab => tab.classList.toggle('active', tab.dataset.pnlFund === activeProfitLossFund));
+  const renderLine = line => `<tr class="${line.type === 'income' ? 'pnl-income-row' : 'pnl-expense-row'}"><td>${escapeHtml(line.name)}</td><td>${formatProfitLossAmount(line.type, line.actual)}</td><td>${formatProfitLossAmount(line.type, line.actual / 12)}</td><td>${formatProfitLossAmount(line.type, line.proposed)}</td><td>${formatProfitLossAmount(line.type, line.proposed / 12)}</td></tr>`;
+  const totalRow = (label, type, actual, proposed) => `<tr class="pnl-total-row ${type}"><td>${label}</td><td>${formatProfitLossAmount(type, actual)}</td><td>${formatProfitLossAmount(type, actual / 12)}</td><td>${formatProfitLossAmount(type, proposed)}</td><td>${formatProfitLossAmount(type, proposed / 12)}</td></tr>`;
+  document.getElementById('pnl-rows').innerHTML = `<tr class="section-row"><td colspan="5">INCOME</td></tr>${income.map(renderLine).join('')}${totalRow('Total income', 'income', totals.incomeActual, totals.incomeProposed)}<tr class="section-row"><td colspan="5">EXPENDITURE</td></tr>${expenses.map(renderLine).join('')}${totalRow('Total expenses', 'expense', totals.expenseActual, totals.expenseProposed)}<tr class="total-row pnl-net-row"><td>NET SURPLUS / (DEFICIT)</td><td>${formatProfitLossNet(actualNet)}</td><td>${formatProfitLossNet(actualNet / 12)}</td><td>${formatProfitLossNet(proposedNet)}</td><td>${formatProfitLossNet(proposedNet / 12)}</td></tr>`;
+}
+
+function openBudgetProfitLoss() {
+  activeProfitLossFund = activeBudgetFund;
+  renderBudgetProfitLoss();
+  showPage('budget-pnl');
 }
 
 function openBudgetWorkspace(year, copySource) {
@@ -541,6 +583,11 @@ document.querySelector('[data-budget-add]').addEventListener('click', () => {
 document.querySelector('[data-budget-save]').addEventListener('click', saveBudgetDraft);
 openSavedBudgetButton.addEventListener('click', openSavedBudgetDraft);
 refreshSavedBudgetButton();
+document.getElementById('open-budget-pnl').addEventListener('click', openBudgetProfitLoss);
+document.querySelectorAll('[data-pnl-fund]').forEach(tab => tab.addEventListener('click', () => {
+  activeProfitLossFund = tab.dataset.pnlFund;
+  renderBudgetProfitLoss();
+}));
 
 document.getElementById('menu-toggle').addEventListener('click', () => sidebar.classList.toggle('open'));
 document.getElementById('modal-close').addEventListener('click', closeModal);
