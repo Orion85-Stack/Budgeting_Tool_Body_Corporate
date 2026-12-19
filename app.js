@@ -14,6 +14,7 @@ const previewExport = document.getElementById('preview-export');
 const modalFootnote = document.getElementById('modal-footnote');
 const modal = modalBackdrop.querySelector('.modal');
 const toast = document.getElementById('toast');
+const openSavedBudgetButton = document.getElementById('open-saved-budget');
 let toastTimer;
 let modalAction = 'import';
 let selectedReport = '';
@@ -100,6 +101,48 @@ const budgetTemplates = {
 };
 let budgetWorkspace = { admin: [], reserve: [] };
 let activeBudgetFund = 'admin';
+const savedBudgetDraftKey = 'haven-ledger-budget-draft';
+let savedBudgetDraft = loadSavedBudgetDraft();
+
+function loadSavedBudgetDraft() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(savedBudgetDraftKey));
+    if (saved && saved.year && Array.isArray(saved.funds?.admin) && Array.isArray(saved.funds?.reserve)) return saved;
+  } catch (error) {
+    // Storage may be unavailable when this prototype is opened as a local file.
+  }
+  return null;
+}
+
+function refreshSavedBudgetButton() {
+  openSavedBudgetButton.classList.toggle('hidden', !savedBudgetDraft);
+}
+
+function saveBudgetDraft() {
+  const draft = {
+    year: document.getElementById('budget-workspace-year').textContent,
+    funds: JSON.parse(JSON.stringify(budgetWorkspace)),
+    activeFund: activeBudgetFund,
+    savedAt: new Date().toISOString()
+  };
+  savedBudgetDraft = draft;
+  refreshSavedBudgetButton();
+  try {
+    localStorage.setItem(savedBudgetDraftKey, JSON.stringify(draft));
+    toastMessage('Budget draft saved. You can reopen it from the Budgets page.');
+  } catch (error) {
+    toastMessage('Draft updated for this browser session. Browser storage is unavailable.');
+  }
+}
+
+function openSavedBudgetDraft() {
+  if (!savedBudgetDraft) return;
+  budgetWorkspace = JSON.parse(JSON.stringify(savedBudgetDraft.funds));
+  activeBudgetFund = savedBudgetDraft.activeFund === 'reserve' ? 'reserve' : 'admin';
+  document.getElementById('budget-workspace-year').textContent = savedBudgetDraft.year;
+  renderBudgetWorkspace();
+  showPage('budget-workspace');
+}
 
 function formatCurrency(amount) {
   return `R ${Number(amount || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -355,7 +398,9 @@ document.querySelector('[data-budget-add]').addEventListener('click', () => {
   }
 });
 
-document.querySelector('[data-budget-save]').addEventListener('click', () => toastMessage('Draft updated for this browser session.'));
+document.querySelector('[data-budget-save]').addEventListener('click', saveBudgetDraft);
+openSavedBudgetButton.addEventListener('click', openSavedBudgetDraft);
+refreshSavedBudgetButton();
 
 document.getElementById('menu-toggle').addEventListener('click', () => sidebar.classList.toggle('open'));
 document.getElementById('modal-close').addEventListener('click', closeModal);

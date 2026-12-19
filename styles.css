@@ -18,6 +18,7 @@
 .report-preview-modal .modal-actions{justify-content:flex-end}
 @media(max-width:620px){.report-card{min-height:120px;padding:12px;gap:8px}.report-card>.report-view-button{padding:0 7px;font-size:8px}.report-preview-modal{padding:20px 14px}}
 .budget-workspace-heading{align-items:flex-end}
+.hidden{display:none!important}
 .budget-back-link{display:inline-block;margin:0 0 12px;padding:0;border:0;background:transparent;cursor:pointer}
 .budget-workspace-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#fff;border:1px solid #ebefeb;border-radius:9px;margin-bottom:16px;padding:15px 17px}
 .budget-workspace-summary>div{padding:0 14px;border-right:1px solid #edf0ed}
