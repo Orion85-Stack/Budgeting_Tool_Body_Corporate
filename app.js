@@ -367,6 +367,33 @@ function toastMessage(message) {
   toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
+function renderAnnualForecast() {
+  const plannedWork = { 2027: 185000, 2028: 340000, 2030: 520000, 2033: 415000 };
+  const annualContribution = 248000;
+  let openingBalance = 822470;
+  const forecastRows = [];
+  for (let year = 2026; year <= 2035; year += 1) {
+    const scheduledWork = plannedWork[year] || 0;
+    const closingBalance = openingBalance + annualContribution - scheduledWork;
+    forecastRows.push(`<tr><td><strong>${year} / ${String(year + 1).slice(-2)}</strong></td><td>${formatCurrency(openingBalance)}</td><td>${formatCurrency(annualContribution)}</td><td>${scheduledWork ? formatCurrency(scheduledWork) : '—'}</td><td><strong>${formatCurrency(closingBalance)}</strong></td></tr>`);
+    openingBalance = closingBalance;
+  }
+  document.getElementById('annual-forecast-rows').innerHTML = forecastRows.join('');
+}
+
+function toggleAnnualForecast() {
+  const panel = document.getElementById('annual-forecast-panel');
+  const button = document.getElementById('toggle-annual-forecast');
+  const opening = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !opening);
+  button.setAttribute('aria-expanded', String(opening));
+  button.innerHTML = opening ? 'Hide annual forecast <span>↑</span>' : 'See annual forecast <span>→</span>';
+  if (opening) {
+    renderAnnualForecast();
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
 function openImportModal() {
   modalAction = 'import';
   modal.classList.remove('report-preview-modal');
@@ -488,6 +515,10 @@ navLinks.forEach(link => link.addEventListener('click', event => {
 document.querySelectorAll('[data-goto]').forEach(link => link.addEventListener('click', () => showPage(link.dataset.goto)));
 document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
   const action = button.dataset.action;
+  if (action === 'view-annual-forecast') {
+    toggleAnnualForecast();
+    return;
+  }
   if (action === 'view-report') {
     openReportPreview(button.closest('.report-card').querySelector('h3').textContent.trim());
     return;
