@@ -135,6 +135,9 @@ function getPeriodBudgetLines(fund, period = selectedBudgetPeriod) {
 }
 
 function periodBefore(period) {
+  const periods = getFinancialYearInfo();
+  if (periods?.current === period) return periods.prior;
+  if (periods?.prior === period) return periods.twoPrior;
   const startYear = Number(period.slice(0, 4)) - 1;
   return `${startYear} / ${String(startYear + 1).slice(-2)}`;
 }
@@ -159,8 +162,9 @@ function renderExistingBudgetPage() {
   document.getElementById('budget-page-actual-heading').textContent = `${previousPeriod} ACTUAL`;
   document.getElementById('budget-page-proposed-heading').textContent = `${selectedBudgetPeriod} PROPOSED`;
   const status = document.getElementById('budget-page-status');
-  status.textContent = selectedBudgetPeriod === '2026 / 27' ? 'Draft in progress' : 'Approved';
-  status.classList.toggle('draft', selectedBudgetPeriod === '2026 / 27');
+  const isCurrentPeriod = selectedBudgetPeriod === getFinancialYearInfo()?.current;
+  status.textContent = isCurrentPeriod ? 'Draft in progress' : 'Approved';
+  status.classList.toggle('draft', isCurrentPeriod);
   const categories = [
     { type: 'income', label: 'INCOME' },
     { type: 'expense', label: 'EXPENDITURE' }
@@ -463,8 +467,7 @@ function applyTransactionFilters() {
     const typeIcon = cells[1].querySelector('.transaction-symbol');
     const rowType = typeIcon?.classList.contains('income') ? 'income' : 'expense';
     const date = new Date(cells[3].textContent.trim());
-    const fiscalStartYear = date.getMonth() >= 9 ? date.getFullYear() : date.getFullYear() - 1;
-    const rowPeriod = `${fiscalStartYear} / ${String(fiscalStartYear + 1).slice(-2)}`;
+    const rowPeriod = financialYearLabelForDate(date);
     const matches = row.textContent.toLowerCase().includes(search)
       && (!fund || rowFund === fund)
       && (!period || rowPeriod === period)
@@ -519,14 +522,71 @@ function toggleAnnualForecast() {
   }
 }
 
-const dashboardPeriodSamples = {
-  '2025 / 26': { actual: [48, 69, 51, 80, 58, 67, 38, 54, 45, 30, 15, 4], budget: [63, 77, 68, 87, 72, 83, 58, 71, 62, 54, 41, 50], total: 1280000, variance: '3.2% less' },
-  '2024 / 25': { actual: [52, 61, 57, 73, 65, 72, 46, 60, 55, 39, 28, 18], budget: [66, 74, 69, 82, 76, 85, 63, 74, 68, 57, 48, 42], total: 1215000, variance: '2.1% less' },
-  '2023 / 24': { actual: [44, 58, 63, 71, 55, 62, 49, 57, 43, 34, 22, 10], budget: [60, 69, 73, 80, 70, 78, 64, 71, 60, 52, 40, 34], total: 1140000, variance: '1.4% above' }
-};
+const dashboardPeriodSamples = [
+  { actual: [48, 69, 51, 80, 58, 67, 38, 54, 45, 30, 15, 4], budget: [63, 77, 68, 87, 72, 83, 58, 71, 62, 54, 41, 50], total: 1280000, variance: '3.2% less' },
+  { actual: [52, 61, 57, 73, 65, 72, 46, 60, 55, 39, 28, 18], budget: [66, 74, 69, 82, 76, 85, 63, 74, 68, 57, 48, 42], total: 1215000, variance: '2.1% less' },
+  { actual: [44, 58, 63, 71, 55, 62, 49, 57, 43, 34, 22, 10], budget: [60, 69, 73, 80, 70, 78, 64, 71, 60, 52, 40, 34], total: 1140000, variance: '1.4% above' }
+];
+
+function getFinancialYearInfo() {
+  const startValue = settingsForm?.elements.namedItem('financialYearStart')?.value;
+  const endValue = settingsForm?.elements.namedItem('financialYearEnd')?.value;
+  if (!startValue || !endValue || endValue <= startValue) return null;
+  const startYear = Number(startValue.slice(0, 4));
+  const endYear = Number(endValue.slice(0, 4));
+  const label = (start, end) => start === end ? String(start) : `${start} / ${String(end).slice(-2)}`;
+  return {
+    current: label(startYear, endYear),
+    prior: label(startYear - 1, endYear - 1),
+    twoPrior: label(startYear - 2, endYear - 2),
+    startMonthDay: startValue.slice(5),
+    yearSpan: endYear - startYear
+  };
+}
+
+function financialYearLabelForDate(date) {
+  const periods = getFinancialYearInfo();
+  if (!periods || Number.isNaN(date.getTime())) return '';
+  const dateKey = `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const startYear = dateKey >= periods.startMonthDay ? date.getFullYear() : date.getFullYear() - 1;
+  const endYear = startYear + periods.yearSpan;
+  return startYear === endYear ? String(startYear) : `${startYear} / ${String(endYear).slice(-2)}`;
+}
+
+function updateFinancialYearDisplays() {
+  const periods = getFinancialYearInfo();
+  const current = periods?.current || '—';
+  const prior = periods?.prior || '—';
+  document.getElementById('global-financial-year').textContent = current;
+  document.getElementById('settings-current-financial-year').textContent = current;
+  document.getElementById('settings-prior-financial-year').textContent = prior;
+
+  const budgetPeriod = document.getElementById('budget-period-select');
+  const dashboardPeriod = document.getElementById('dashboard-period-select');
+  const transactionPeriod = document.getElementById('transaction-period-filter');
+  if (!periods || !budgetPeriod || !dashboardPeriod || !transactionPeriod) return;
+
+  budgetPeriod.innerHTML = [periods.current, periods.prior, periods.twoPrior]
+    .map(period => `<option value="${period}">${period}</option>`).join('');
+  dashboardPeriod.innerHTML = [
+    [periods.current, 'This financial year'],
+    [periods.prior, 'Last financial year'],
+    [periods.twoPrior, 'Two years ago']
+  ].map(([period, description]) => `<option value="${period}">${description}</option>`).join('');
+  transactionPeriod.innerHTML = `<option value="${periods.current}">This financial year</option><option value="${periods.prior}">Last financial year</option><option value="">All periods</option>`;
+
+  budgetPeriod.value = periods.current;
+  dashboardPeriod.value = periods.current;
+  transactionPeriod.value = periods.current;
+  selectedBudgetPeriod = periods.current;
+  updateDashboardPeriod(periods.current);
+  applyTransactionFilters();
+  if (document.getElementById('budget-page-table-rows')) renderExistingBudgetPage();
+}
 
 function updateDashboardPeriod(period) {
-  const sample = dashboardPeriodSamples[period];
+  const index = [...document.getElementById('dashboard-period-select').options].findIndex(option => option.value === period);
+  const sample = dashboardPeriodSamples[index];
   if (!sample) return;
   document.querySelectorAll('.budget-panel .chart-column').forEach((column, index) => {
     column.querySelector('.actual-bar').style.height = `${sample.actual[index]}%`;
@@ -622,6 +682,13 @@ function openFormModal(action, unitCode) {
   modalTitle.textContent = form.title;
   modalCopy.textContent = form.copy;
   modalFields.innerHTML = form.fields;
+  if (action === 'export') {
+    const periods = getFinancialYearInfo();
+    const periodSelect = modalFields.querySelector('[name="period"]');
+    if (periods && periodSelect) {
+      periodSelect.innerHTML = `<option>${periods.current} financial year</option><option>${periods.prior} financial year</option><option>Custom date range</option>`;
+    }
+  }
   if (action === 'new-budget') {
     const startYear = Number(selectedBudgetPeriod.slice(0, 4)) + 1;
     modalFields.querySelector('[name="year"]').value = `${startYear} / ${String(startYear + 1).slice(-2)}`;
@@ -952,8 +1019,13 @@ function collectSchemeSettings() {
 
 if (settingsForm) {
   loadSchemeSettings();
+  updateFinancialYearDisplays();
   settingsForm.addEventListener('input', () => { settingsSaveStatus.textContent = 'Unsaved changes'; });
   settingsForm.addEventListener('change', () => { settingsSaveStatus.textContent = 'Unsaved changes'; });
+  ['financialYearStart', 'financialYearEnd'].forEach(name => {
+    settingsForm.elements.namedItem(name).addEventListener('input', updateFinancialYearDisplays);
+    settingsForm.elements.namedItem(name).addEventListener('change', updateFinancialYearDisplays);
+  });
   settingsForm.addEventListener('submit', event => {
     event.preventDefault();
     const start = settingsForm.elements.namedItem('financialYearStart').value;
@@ -998,6 +1070,7 @@ if (settingsForm) {
       rows.appendChild(createTrusteeRow());
       settingsSaveStatus.textContent = 'Unsaved changes';
     }
+    updateFinancialYearDisplays();
     toastMessage('Unsaved changes discarded.');
   };
   document.getElementById('reset-settings').addEventListener('click', resetSettings);
