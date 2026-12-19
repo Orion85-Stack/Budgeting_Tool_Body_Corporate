@@ -20,6 +20,32 @@ let modalAction = 'import';
 let selectedReport = '';
 const defaultModalFootnote = modalFootnote.textContent;
 
+const menuToggle = document.getElementById('menu-toggle');
+function syncSidebarToggle() {
+  const isMobile = window.matchMedia('(max-width: 850px)').matches;
+  const isOpen = sidebar.classList.contains('open');
+  const isCollapsed = document.body.classList.contains('sidebar-collapsed');
+  if (isMobile) {
+    menuToggle.textContent = isOpen ? '×' : '☰';
+    menuToggle.setAttribute('aria-expanded', String(isOpen));
+    menuToggle.setAttribute('aria-label', isOpen ? 'Close navigation' : 'Open navigation');
+    menuToggle.title = isOpen ? 'Close navigation' : 'Open navigation';
+  } else {
+    sidebar.classList.remove('open');
+    menuToggle.textContent = isCollapsed ? '›' : '☰';
+    menuToggle.setAttribute('aria-expanded', String(!isCollapsed));
+    menuToggle.setAttribute('aria-label', isCollapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    menuToggle.title = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  }
+}
+menuToggle.addEventListener('click', () => {
+  if (window.matchMedia('(max-width: 850px)').matches) sidebar.classList.toggle('open');
+  else document.body.classList.toggle('sidebar-collapsed');
+  syncSidebarToggle();
+});
+window.addEventListener('resize', syncSidebarToggle);
+syncSidebarToggle();
+
 const reportPreviews = {
   'Annual budget': {
     columns: ['Account', 'Administrative', 'Reserve', 'Total'],
@@ -362,6 +388,7 @@ function showPage(page) {
   navLinks.forEach(link => link.classList.toggle('active', link.dataset.page === page));
   crumb.textContent = pageNames[page];
   sidebar.classList.remove('open');
+  syncSidebarToggle();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -879,7 +906,6 @@ document.querySelectorAll('[data-pnl-fund]').forEach(tab => tab.addEventListener
   renderBudgetProfitLoss();
 }));
 
-document.getElementById('menu-toggle').addEventListener('click', () => sidebar.classList.toggle('open'));
 document.getElementById('modal-close').addEventListener('click', closeModal);
 document.getElementById('cancel-modal').addEventListener('click', closeModal);
 previewExport.addEventListener('click', () => openFormModal('export'));
