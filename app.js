@@ -15,6 +15,9 @@ const modalFootnote = document.getElementById('modal-footnote');
 const modal = modalBackdrop.querySelector('.modal');
 const toast = document.getElementById('toast');
 const openSavedBudgetButton = document.getElementById('open-saved-budget');
+const settingsForm = document.getElementById('scheme-settings-form');
+const settingsSaveStatus = document.getElementById('settings-save-status');
+const settingsStorageKey = 'havenLedgerSchemeSettings';
 let toastTimer;
 let modalAction = 'import';
 let selectedReport = '';
@@ -45,6 +48,21 @@ menuToggle.addEventListener('click', () => {
 });
 window.addEventListener('resize', syncSidebarToggle);
 syncSidebarToggle();
+
+document.getElementById('financial-pnl-year').addEventListener('change', event => {
+  financialPnlYear = event.target.value;
+  financialPnlMonth = 0;
+  updateFinancialPnlPeriods();
+});
+document.getElementById('financial-pnl-view').addEventListener('change', event => {
+  financialPnlView = event.target.value;
+  renderFinancialProfitLoss();
+});
+document.getElementById('financial-pnl-fund').addEventListener('change', event => {
+  financialPnlFund = event.target.value;
+  renderFinancialProfitLoss();
+});
+document.getElementById('financial-pnl-month').addEventListener('change', renderFinancialProfitLoss);
 
 const reportPreviews = {
   'Annual budget': {
@@ -395,6 +413,10 @@ function showPage(page) {
   crumb.textContent = pageNames[page];
   sidebar.classList.remove('open');
   syncSidebarToggle();
+  if (page === 'profit-loss') {
+    updateFinancialPnlPeriods();
+    renderFinancialProfitLoss();
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -561,10 +583,21 @@ const dashboardPeriodSamples = [
   { actual: [44, 58, 63, 71, 55, 62, 49, 57, 43, 34, 22, 10], budget: [60, 69, 73, 80, 70, 78, 64, 71, 60, 52, 40, 34], total: 1140000, variance: '1.4% above' }
 ];
 
+function getFinancialYearDates() {
+  const startInput = settingsForm?.elements.namedItem('financialYearStart');
+  const endInput = settingsForm?.elements.namedItem('financialYearEnd');
+  let startValue = startInput?.value || startInput?.defaultValue || '2026-10-01';
+  let endValue = endInput?.value || endInput?.defaultValue || '2027-09-30';
+  const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (!validDate(startValue) || !validDate(endValue) || endValue <= startValue) {
+    startValue = startInput?.defaultValue || '2026-10-01';
+    endValue = endInput?.defaultValue || '2027-09-30';
+  }
+  return { startValue, endValue };
+}
+
 function getFinancialYearInfo() {
-  const startValue = settingsForm?.elements.namedItem('financialYearStart')?.value;
-  const endValue = settingsForm?.elements.namedItem('financialYearEnd')?.value;
-  if (!startValue || !endValue || endValue <= startValue) return null;
+  const { startValue, endValue } = getFinancialYearDates();
   const startYear = Number(startValue.slice(0, 4));
   const endYear = Number(endValue.slice(0, 4));
   const label = (start, end) => start === end ? String(start) : `${start} / ${String(end).slice(-2)}`;
@@ -597,12 +630,7 @@ function updateFinancialPnlPeriods() {
     if (!availablePeriods.includes(financialPnlYear)) financialPnlYear = periods.current;
     yearSelect.value = financialPnlYear;
   }
-  const startInput = settingsForm?.elements.namedItem('financialYearStart');
-  const endInput = settingsForm?.elements.namedItem('financialYearEnd');
-  const configuredStart = startInput?.value || startInput?.defaultValue || '2026-10-01';
-  const configuredEnd = endInput?.value || endInput?.defaultValue || '2027-09-30';
-  const startValue = /^\d{4}-\d{2}-\d{2}$/.test(configuredStart) ? configuredStart : '2026-10-01';
-  const endValue = /^\d{4}-\d{2}-\d{2}$/.test(configuredEnd) && configuredEnd >= startValue ? configuredEnd : '2027-09-30';
+  const { startValue, endValue } = getFinancialYearDates();
   const startMonth = Number(startValue.slice(5, 7));
   const currentStartYear = Number(startValue.slice(0, 4));
   const periodsFromCurrent = periods ? [periods.current, periods.prior, periods.twoPrior].indexOf(financialPnlYear) : 0;
@@ -626,6 +654,7 @@ function updateFinancialPnlPeriods() {
   }
   financialPnlMonth = Math.max(0, Math.min(months.length - 1, financialPnlMonth));
   monthSelect.value = String(financialPnlMonth);
+  monthSelect.selectedIndex = financialPnlMonth;
   if (periods) renderFinancialProfitLoss();
 }
 
@@ -635,7 +664,7 @@ function renderFinancialProfitLoss() {
   const monthSelect = document.getElementById('financial-pnl-month');
   const rowsTarget = document.getElementById('financial-pnl-rows');
   if (!periods || !yearSelect || !monthSelect || !rowsTarget) return;
-  const startValue = settingsForm.elements.namedItem('financialYearStart').value;
+  const { startValue } = getFinancialYearDates();
   const startMonth = Number(startValue.slice(5, 7));
   const currentStartYear = Number(startValue.slice(0, 4));
   const periodLabels = [periods.current, periods.prior, periods.twoPrior];
@@ -967,20 +996,6 @@ document.getElementById('budget-category-filter').addEventListener('change', eve
 });
 document.getElementById('dashboard-period-select').addEventListener('change', event => updateDashboardPeriod(event.target.value));
 document.getElementById('reserve-view-select').addEventListener('change', applyReserveHorizon);
-document.getElementById('financial-pnl-view').addEventListener('change', event => {
-  financialPnlView = event.target.value;
-  renderFinancialProfitLoss();
-});
-document.getElementById('financial-pnl-year').addEventListener('change', event => {
-  financialPnlYear = event.target.value;
-  updateFinancialPnlPeriods();
-});
-document.getElementById('financial-pnl-fund').addEventListener('change', event => {
-  financialPnlFund = event.target.value;
-  renderFinancialProfitLoss();
-});
-document.getElementById('financial-pnl-month').addEventListener('change', renderFinancialProfitLoss);
-
 document.querySelectorAll('[data-budget-fund]').forEach(tab => tab.addEventListener('click', () => {
   activeBudgetFund = tab.dataset.budgetFund;
   renderBudgetWorkspace();
@@ -1131,10 +1146,6 @@ function ownerForUnit(unitCode) {
   };
   return owners[unitCode] || '';
 }
-
-const settingsForm = document.getElementById('scheme-settings-form');
-const settingsSaveStatus = document.getElementById('settings-save-status');
-const settingsStorageKey = 'havenLedgerSchemeSettings';
 
 function loadSchemeSettings() {
   try {
