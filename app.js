@@ -114,6 +114,7 @@ let extraordinaryReview = { admin: [], reserve: [] };
 let activeBudgetFund = 'admin';
 let activeBudgetPageFund = 'admin';
 let activeProfitLossFund = 'admin';
+let selectedBudgetCategory = 'all';
 let selectedBudgetPeriod = '2026 / 27';
 const savedBudgetDraftKey = 'haven-ledger-budget-draft';
 let savedBudgetDraft = loadSavedBudgetDraft();
@@ -163,7 +164,7 @@ function renderExistingBudgetPage() {
   const categories = [
     { type: 'income', label: 'INCOME' },
     { type: 'expense', label: 'EXPENDITURE' }
-  ];
+  ].filter(category => selectedBudgetCategory === 'all' || category.type === selectedBudgetCategory);
   document.getElementById('budget-page-table-rows').innerHTML = categories.map(category => {
     const rows = periodLines.filter(line => line.type === category.type);
     return `<tr class="section-row"><td colspan="6">${category.label}</td></tr>${rows.map(line => {
@@ -174,7 +175,7 @@ function renderExistingBudgetPage() {
   const income = periodLines.filter(line => line.type === 'income').reduce((sum, line) => sum + line.proposed, 0);
   const expenses = periodLines.filter(line => line.type === 'expense').reduce((sum, line) => sum + line.proposed, 0);
   const totalRow = `<tr class="total-row"><td>NET OPERATING SURPLUS</td><td></td><td></td><td>${formatCurrency(income - expenses)}</td><td></td><td></td></tr>`;
-  document.getElementById('budget-page-table-rows').insertAdjacentHTML('beforeend', totalRow);
+  if (selectedBudgetCategory === 'all') document.getElementById('budget-page-table-rows').insertAdjacentHTML('beforeend', totalRow);
   document.getElementById('budget-page-admin-total').textContent = formatCurrency(netForPeriod('admin', selectedBudgetPeriod));
   document.getElementById('budget-page-reserve-total').textContent = formatCurrency(netForPeriod('reserve', selectedBudgetPeriod));
   document.querySelectorAll('.tabs [data-tab]').forEach(tab => tab.classList.toggle('active', tab.dataset.tab === `${activeBudgetPageFund}-budget`));
@@ -411,12 +412,92 @@ function resetUnitFilters() {
   applyUnitFilters();
 }
 
+function applyAccountFilters() {
+  const body = document.getElementById('account-table-rows');
+  if (!body) return;
+  const search = document.getElementById('account-search').value.trim().toLowerCase();
+  const type = document.getElementById('account-type-filter').value;
+  const fund = document.getElementById('account-fund-filter').value;
+  let section = null;
+  let sectionHasVisibleRows = false;
+  const sectionHeaders = [];
+  let visibleCount = 0;
+  [...body.querySelectorAll('tr:not(#account-filter-empty)')].forEach(row => {
+    if (row.classList.contains('section-row')) {
+      if (section) section.classList.toggle('hidden', !sectionHasVisibleRows);
+      section = row;
+      sectionHeaders.push(section);
+      sectionHasVisibleRows = false;
+      return;
+    }
+    const rowType = row.cells[2].textContent.trim().toLowerCase();
+    const rowFund = row.cells[3].textContent.trim().toLowerCase();
+    const matches = row.textContent.toLowerCase().includes(search)
+      && (!type || rowType === type)
+      && (!fund || rowFund === fund);
+    row.classList.toggle('hidden', !matches);
+    sectionHasVisibleRows ||= matches;
+    if (matches) visibleCount += 1;
+  });
+  if (section) section.classList.toggle('hidden', !sectionHasVisibleRows);
+  document.getElementById('account-filter-empty').classList.toggle('hidden', visibleCount !== 0);
+  document.getElementById('account-list-count').textContent = `Showing ${visibleCount} of 5 sample accounts`;
+}
+
+function applyTransactionFilters() {
+  const body = document.getElementById('transaction-table-rows');
+  if (!body) return;
+  const search = document.getElementById('transaction-search').value.trim().toLowerCase();
+  const fund = document.getElementById('transaction-fund-filter').value;
+  const period = document.getElementById('transaction-period-filter').value;
+  const type = document.getElementById('transaction-type-filter').value;
+  const fromValue = document.getElementById('transaction-date-from').value;
+  const toValue = document.getElementById('transaction-date-to').value;
+  const fromDate = fromValue ? new Date(`${fromValue}T00:00:00`) : null;
+  const toDate = toValue ? new Date(`${toValue}T23:59:59`) : null;
+  const rows = [...body.querySelectorAll('tr:not(#transaction-filter-empty)')];
+  let visibleCount = 0;
+  rows.forEach(row => {
+    const cells = row.cells;
+    const rowFund = cells[4].textContent.trim().toLowerCase();
+    const typeIcon = cells[1].querySelector('.transaction-symbol');
+    const rowType = typeIcon?.classList.contains('income') ? 'income' : 'expense';
+    const date = new Date(cells[3].textContent.trim());
+    const fiscalStartYear = date.getMonth() >= 9 ? date.getFullYear() : date.getFullYear() - 1;
+    const rowPeriod = `${fiscalStartYear} / ${String(fiscalStartYear + 1).slice(-2)}`;
+    const matches = row.textContent.toLowerCase().includes(search)
+      && (!fund || rowFund === fund)
+      && (!period || rowPeriod === period)
+      && (!type || rowType === type)
+      && (!fromDate || date >= fromDate)
+      && (!toDate || date <= toDate);
+    row.classList.toggle('hidden', !matches);
+    if (matches) visibleCount += 1;
+  });
+  document.getElementById('transaction-filter-empty').classList.toggle('hidden', visibleCount !== 0);
+  document.getElementById('transaction-list-count').textContent = `Showing ${visibleCount} of ${rows.length} sample transactions`;
+  const activeCount = [search, fund, period, type, fromValue, toValue].filter(Boolean).length;
+  document.getElementById('transaction-filter-count').textContent = activeCount ? `(${activeCount})` : '';
+  document.getElementById('transaction-filter-toggle').classList.toggle('active', activeCount > 0);
+}
+
+function resetTransactionFilters() {
+  document.getElementById('transaction-search').value = '';
+  document.getElementById('transaction-fund-filter').value = '';
+  document.getElementById('transaction-period-filter').value = '';
+  document.getElementById('transaction-type-filter').value = '';
+  document.getElementById('transaction-date-from').value = '';
+  document.getElementById('transaction-date-to').value = '';
+  applyTransactionFilters();
+}
+
 function renderAnnualForecast() {
   const plannedWork = { 2027: 185000, 2028: 340000, 2030: 520000, 2033: 415000 };
   const annualContribution = 248000;
   let openingBalance = 822470;
   const forecastRows = [];
-  for (let year = 2026; year <= 2035; year += 1) {
+  const horizon = Number(document.getElementById('reserve-view-select').value) || 10;
+  for (let year = 2026; year < 2026 + horizon; year += 1) {
     const scheduledWork = plannedWork[year] || 0;
     const closingBalance = openingBalance + annualContribution - scheduledWork;
     forecastRows.push(`<tr><td><strong>${year} / ${String(year + 1).slice(-2)}</strong></td><td>${formatCurrency(openingBalance)}</td><td>${formatCurrency(annualContribution)}</td><td>${scheduledWork ? formatCurrency(scheduledWork) : '—'}</td><td><strong>${formatCurrency(closingBalance)}</strong></td></tr>`);
@@ -436,6 +517,35 @@ function toggleAnnualForecast() {
     renderAnnualForecast();
     panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+}
+
+const dashboardPeriodSamples = {
+  '2025 / 26': { actual: [48, 69, 51, 80, 58, 67, 38, 54, 45, 30, 15, 4], budget: [63, 77, 68, 87, 72, 83, 58, 71, 62, 54, 41, 50], total: 1280000, variance: '3.2% less' },
+  '2024 / 25': { actual: [52, 61, 57, 73, 65, 72, 46, 60, 55, 39, 28, 18], budget: [66, 74, 69, 82, 76, 85, 63, 74, 68, 57, 48, 42], total: 1215000, variance: '2.1% less' },
+  '2023 / 24': { actual: [44, 58, 63, 71, 55, 62, 49, 57, 43, 34, 22, 10], budget: [60, 69, 73, 80, 70, 78, 64, 71, 60, 52, 40, 34], total: 1140000, variance: '1.4% above' }
+};
+
+function updateDashboardPeriod(period) {
+  const sample = dashboardPeriodSamples[period];
+  if (!sample) return;
+  document.querySelectorAll('.budget-panel .chart-column').forEach((column, index) => {
+    column.querySelector('.actual-bar').style.height = `${sample.actual[index]}%`;
+    column.querySelector('.budget-bar').style.height = `${sample.budget[index]}%`;
+  });
+  document.getElementById('dashboard-chart-total').innerHTML = `${formatCurrency(sample.total)} <small>annual budget</small>`;
+  document.getElementById('dashboard-chart-note').innerHTML = `Actual spending was <strong>${sample.variance}</strong> for ${period}.`;
+}
+
+function applyReserveHorizon() {
+  const horizon = Number(document.getElementById('reserve-view-select').value);
+  const endYear = 2026 + horizon - 1;
+  document.querySelectorAll('#reserve-assets-table tr').forEach(row => {
+    row.classList.toggle('hidden', Number(row.cells[2].textContent.trim()) > endYear);
+  });
+  const forecastEyebrow = document.getElementById('reserve-forecast-eyebrow');
+  if (forecastEyebrow) forecastEyebrow.textContent = `${horizon}-YEAR CASH FORECAST`;
+  const forecastPanel = document.getElementById('annual-forecast-panel');
+  if (forecastPanel && !forecastPanel.classList.contains('hidden')) renderAnnualForecast();
 }
 
 function openImportModal() {
@@ -571,6 +681,24 @@ document.getElementById('unit-filter-toggle').addEventListener('click', event =>
 document.getElementById('unit-filter-reset').addEventListener('click', resetUnitFilters);
 applyUnitFilters();
 
+document.getElementById('account-search').addEventListener('input', applyAccountFilters);
+['account-type-filter', 'account-fund-filter'].forEach(id => document.getElementById(id).addEventListener('change', applyAccountFilters));
+applyAccountFilters();
+
+document.getElementById('transaction-search').addEventListener('input', applyTransactionFilters);
+['transaction-fund-filter', 'transaction-period-filter', 'transaction-type-filter', 'transaction-date-from', 'transaction-date-to'].forEach(id => {
+  document.getElementById(id).addEventListener('input', applyTransactionFilters);
+  document.getElementById(id).addEventListener('change', applyTransactionFilters);
+});
+document.getElementById('transaction-filter-toggle').addEventListener('click', event => {
+  const panel = document.getElementById('transaction-advanced-filters');
+  const expanded = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !expanded);
+  event.currentTarget.setAttribute('aria-expanded', String(expanded));
+});
+document.getElementById('transaction-filter-reset').addEventListener('click', resetTransactionFilters);
+applyTransactionFilters();
+
 document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
   const action = button.dataset.action;
   if (action === 'view-annual-forecast') {
@@ -614,6 +742,12 @@ document.getElementById('budget-period-select').addEventListener('change', event
   selectedBudgetPeriod = event.target.value;
   renderExistingBudgetPage();
 });
+document.getElementById('budget-category-filter').addEventListener('change', event => {
+  selectedBudgetCategory = event.target.value;
+  renderExistingBudgetPage();
+});
+document.getElementById('dashboard-period-select').addEventListener('change', event => updateDashboardPeriod(event.target.value));
+document.getElementById('reserve-view-select').addEventListener('change', applyReserveHorizon);
 
 document.querySelectorAll('[data-budget-fund]').forEach(tab => tab.addEventListener('click', () => {
   activeBudgetFund = tab.dataset.budgetFund;
@@ -904,4 +1038,6 @@ function euaForUnit(unitCode) { return unitValue(unitCode, 'eua'); }
 
 selectedBudgetPeriod = document.getElementById('budget-period-select').value;
 renderExistingBudgetPage();
+updateDashboardPeriod(document.getElementById('dashboard-period-select').value);
+applyReserveHorizon();
 showPage(window.location.hash.slice(1) || 'dashboard');
