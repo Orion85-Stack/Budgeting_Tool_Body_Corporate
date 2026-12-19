@@ -10,9 +10,68 @@ const filePreview = document.getElementById('file-preview');
 const continueImport = document.getElementById('continue-import');
 const dropZone = document.getElementById('drop-zone');
 const modalFields = document.getElementById('modal-fields');
+const previewExport = document.getElementById('preview-export');
+const modalFootnote = document.getElementById('modal-footnote');
+const modal = modalBackdrop.querySelector('.modal');
 const toast = document.getElementById('toast');
 let toastTimer;
 let modalAction = 'import';
+let selectedReport = '';
+const defaultModalFootnote = modalFootnote.textContent;
+
+const reportPreviews = {
+  'Annual budget': {
+    columns: ['Account', 'Administrative', 'Reserve', 'Total'],
+    rows: [['Levy contributions', 'R 987,300', 'R 248,000', 'R 1,235,300'], ['Insurance', 'R 260,000', '—', 'R 260,000'], ['Repairs & maintenance', 'R 190,000', '—', 'R 190,000'], ['Roof waterproofing', '—', 'R 42,500', 'R 42,500']]
+  },
+  'Income & expenditure': {
+    columns: ['Account', 'Budget', 'Actual', 'Variance'],
+    rows: [['Levy contributions', 'R 987,300', 'R 927,000', 'R (60,300)'], ['Insurance', 'R 260,000', 'R 239,600', 'R 20,400'], ['Repairs & maintenance', 'R 190,000', 'R 161,320', 'R 28,680'], ['Utilities', 'R 224,000', 'R 208,940', 'R 15,060']]
+  },
+  '10-year reserve plan': {
+    columns: ['Asset', 'Expected year', 'Estimated cost', 'Funded'],
+    rows: [['Roof waterproofing', '2028', 'R 340,000', '68%'], ['Lift modernization', '2030', 'R 520,000', '42%'], ['Boundary wall & painting', '2027', 'R 185,000', '82%'], ['Generator replacement', '2033', 'R 415,000', '31%']]
+  },
+  'Trial balance': {
+    columns: ['Code', 'Account', 'Debit', 'Credit'],
+    rows: [['1000', 'Bank — administrative', 'R 412,500', '—'], ['1100', 'Bank — reserve', 'R 822,470', '—'], ['4000', 'Levy contributions', '—', 'R 927,000'], ['5100', 'Insurance', 'R 239,600', '—']]
+  },
+  'Transaction register': {
+    columns: ['Date', 'Description', 'Fund', 'Amount'],
+    rows: [['2026-09-14', 'Monthly levy receipts', 'Administrative', 'R 77,250'], ['2026-09-12', 'Insurance premium', 'Administrative', 'R (19,970)'], ['2026-09-09', 'Roof reserve contribution', 'Reserve', 'R 20,667'], ['2026-09-03', 'Garden maintenance', 'Administrative', 'R (8,450)']]
+  },
+  'Fund position': {
+    columns: ['Fund', 'Opening', 'Movement', 'Closing'],
+    rows: [['Administrative', 'R 354,200', 'R 58,300', 'R 412,500'], ['Reserve', 'R 781,803', 'R 40,667', 'R 822,470']]
+  }
+};
+
+function openReportPreview(reportName) {
+  const report = reportPreviews[reportName];
+  if (!report) return;
+  modalAction = 'view-report';
+  selectedReport = reportName;
+  modalTitle.textContent = reportName;
+  modalCopy.textContent = 'Preview the report for the 2026 / 27 financial year.';
+  dropZone.classList.add('hidden');
+  filePreview.classList.add('hidden');
+  modalFields.classList.remove('hidden');
+  modalFields.innerHTML = `<div class="report-preview"><div class="report-preview-heading"><strong>${escapeHtml(reportName)}</strong><span>2026 / 27</span></div><div class="table-scroll"><table><thead><tr>${report.columns.map(column => `<th>${escapeHtml(column)}</th>`).join('')}</tr></thead><tbody>${report.rows.map(row => `<tr>${row.map(value => `<td>${escapeHtml(value)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p>Figures shown are sample data for layout review.</p></div>`;
+  continueImport.disabled = false;
+  continueImport.textContent = 'Close preview';
+  previewExport.classList.remove('hidden');
+  modalFootnote.textContent = 'Report previews will use scheme data once the backend is connected.';
+  modal.classList.add('report-preview-modal');
+  modalBackdrop.classList.add('open');
+}
+
+document.querySelectorAll('.report-card > button[data-action="export"]').forEach(button => {
+  const reportName = button.closest('.report-card').querySelector('h3').textContent.trim();
+  button.dataset.action = 'view-report';
+  button.className = 'button button-secondary report-view-button';
+  button.textContent = 'View report';
+  button.setAttribute('aria-label', `View report: ${reportName}`);
+});
 
 const pageNames = {
   dashboard: 'Overview', units: 'Units', budgets: 'Budgets', transactions: 'Transactions',
@@ -38,6 +97,9 @@ function toastMessage(message) {
 
 function openImportModal() {
   modalAction = 'import';
+  modal.classList.remove('report-preview-modal');
+  previewExport.classList.add('hidden');
+  modalFootnote.textContent = defaultModalFootnote;
   modalTitle.textContent = 'Start with a trial balance';
   modalCopy.textContent = 'Upload a trial balance to preview account codes and balances before bringing them into the scheme workspace.';
   dropZone.classList.remove('hidden');
@@ -51,6 +113,9 @@ function openImportModal() {
 
 function openFormModal(action, unitCode) {
   modalAction = action;
+  modal.classList.remove('report-preview-modal');
+  previewExport.classList.add('hidden');
+  modalFootnote.textContent = defaultModalFootnote;
   dropZone.classList.add('hidden');
   filePreview.classList.add('hidden');
   modalFields.classList.remove('hidden');
@@ -104,6 +169,11 @@ function openFormModal(action, unitCode) {
   modalTitle.textContent = form.title;
   modalCopy.textContent = form.copy;
   modalFields.innerHTML = form.fields;
+  const reportSelect = modalFields.querySelector('select[name="report"]');
+  if (reportSelect && selectedReport) {
+    reportSelect.value = selectedReport;
+    selectedReport = '';
+  }
   const occupancySelect = modalFields.querySelector('.occupancy-select');
   if (occupancySelect) {
     const tenantFields = modalFields.querySelector('.tenant-fields');
@@ -141,6 +211,10 @@ navLinks.forEach(link => link.addEventListener('click', event => {
 document.querySelectorAll('[data-goto]').forEach(link => link.addEventListener('click', () => showPage(link.dataset.goto)));
 document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
   const action = button.dataset.action;
+  if (action === 'view-report') {
+    openReportPreview(button.closest('.report-card').querySelector('h3').textContent.trim());
+    return;
+  }
   if (action === 'import') {
     openImportModal();
     return;
@@ -176,6 +250,7 @@ document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', (
 document.getElementById('menu-toggle').addEventListener('click', () => sidebar.classList.toggle('open'));
 document.getElementById('modal-close').addEventListener('click', closeModal);
 document.getElementById('cancel-modal').addEventListener('click', closeModal);
+previewExport.addEventListener('click', () => openFormModal('export'));
 modalBackdrop.addEventListener('click', event => { if (event.target === modalBackdrop) closeModal(); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
 
@@ -206,6 +281,10 @@ dropZone.addEventListener('drop', event => {
 
 continueImport.addEventListener('click', () => {
   if (continueImport.disabled) return;
+  if (modalAction === 'view-report') {
+    closeModal();
+    return;
+  }
   if (modalAction !== 'import') {
     const invalid = [...modalFields.querySelectorAll('input[required]')].find(input => !input.value.trim());
     if (invalid) {
