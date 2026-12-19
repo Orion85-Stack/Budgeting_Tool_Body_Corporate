@@ -94,6 +94,14 @@
 .annual-forecast-table{min-width:690px}
 .annual-forecast-table th,.annual-forecast-table td{padding:10px 12px}
 .annual-forecast-table td strong{color:#3e5945}
+.unit-filter-select{min-width:138px;cursor:pointer}
+.filter-button.active{border-color:#b9cdbd;background:#eff5ef;color:#3e7158}
+.unit-advanced-filters{display:grid;grid-template-columns:repeat(3,minmax(140px,1fr)) auto;align-items:end;gap:10px;padding:13px 15px;margin:-2px 15px 14px;border:1px solid #e9ede9;border-radius:7px;background:#fbfcfb}
+.unit-advanced-filters label{display:grid;gap:5px;color:#6d7b71;font-size:9px;font-weight:600}
+.unit-advanced-filters input,.unit-advanced-filters select{height:30px;min-width:0;border:1px solid #e3e9e3;border-radius:5px;padding:0 8px;background:#fff;color:#445249;font:9px var(--sans)}
+.unit-advanced-filters .text-link{border:0;background:transparent;padding:6px 2px;cursor:pointer}
+.unit-empty-message{text-align:center!important;padding:26px!important;color:#8a958e!important;font-size:10px}
+@media(max-width:850px){.unit-advanced-filters{grid-template-columns:repeat(2,minmax(130px,1fr))}}
 @media(max-width:850px){.extraordinary-review-content,.budget-comparison-grid{grid-template-columns:1fr}}
 @media(max-width:620px){.budget-workspace-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:13px}.budget-workspace-summary>div{padding:0;border:0}.budget-workspace-summary>div:nth-child(even){border-left:1px solid #edf0ed;padding-left:11px}.budget-workspace-summary strong{font-size:11px}.pnl-summary{grid-template-columns:1fr;gap:10px}.pnl-summary>div:nth-child(even){border-left:0;padding-left:0}.budget-workspace-toolbar{align-items:stretch;flex-direction:column}.budget-fund-tabs{width:100%}.budget-fund-tab{flex:1;padding:8px 5px}.budget-workspace-heading{align-items:flex-start}.budget-workspace-heading .heading-actions{width:100%}}
 @media(max-width:1180px){.sidebar{width:220px}.main-area{margin-left:220px}.page-content{padding-left:25px;padding-right:25px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-grid,.lower-grid{grid-template-columns:minmax(0,1.55fr) minmax(250px,.85fr)}.report-grid,.import-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}

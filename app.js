@@ -367,6 +367,50 @@ function toastMessage(message) {
   toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
+function applyUnitFilters() {
+  const unitTable = document.getElementById('unit-table-rows');
+  if (!unitTable) return;
+  const searchTerm = document.getElementById('unit-search').value.trim().toLowerCase();
+  const unitType = document.getElementById('unit-type-filter').value.toLowerCase();
+  const occupancy = document.getElementById('unit-occupancy-filter').value;
+  const status = document.getElementById('unit-status-filter').value.toLowerCase();
+  const minimumLevy = Number(document.getElementById('unit-levy-min').value) || 0;
+  const maximumInput = document.getElementById('unit-levy-max').value;
+  const maximumLevy = maximumInput === '' ? Infinity : Number(maximumInput);
+  const rows = [...unitTable.querySelectorAll('tr:not(#unit-filter-empty)')];
+  let visibleCount = 0;
+  rows.forEach(row => {
+    const cells = row.cells;
+    const occupancyTag = cells[3].querySelector('.occupancy-tag');
+    const occupancyValue = occupancyTag?.classList.contains('tenant-occupied') ? 'tenant' : 'owner';
+    const statusValue = cells[10].textContent.trim().toLowerCase();
+    const levyValue = Number(cells[8].textContent.replace(/[^0-9.]/g, '')) || 0;
+    const matches = row.textContent.toLowerCase().includes(searchTerm)
+      && (!unitType || cells[2].textContent.trim().toLowerCase() === unitType)
+      && (!occupancy || occupancyValue === occupancy)
+      && (!status || statusValue === status)
+      && levyValue >= minimumLevy
+      && levyValue <= maximumLevy;
+    row.classList.toggle('hidden', !matches);
+    if (matches) visibleCount += 1;
+  });
+  document.getElementById('unit-filter-empty').classList.toggle('hidden', visibleCount !== 0);
+  document.getElementById('unit-list-count').textContent = `Showing ${visibleCount} of ${rows.length} sample units`;
+  const activeCount = [searchTerm, unitType, occupancy, status, minimumLevy > 0, maximumInput !== ''].filter(Boolean).length;
+  document.getElementById('unit-filter-count').textContent = activeCount ? `(${activeCount})` : '';
+  document.getElementById('unit-filter-toggle').classList.toggle('active', activeCount > 0);
+}
+
+function resetUnitFilters() {
+  document.getElementById('unit-search').value = '';
+  document.getElementById('unit-type-filter').value = '';
+  document.getElementById('unit-occupancy-filter').value = '';
+  document.getElementById('unit-status-filter').value = '';
+  document.getElementById('unit-levy-min').value = '';
+  document.getElementById('unit-levy-max').value = '';
+  applyUnitFilters();
+}
+
 function renderAnnualForecast() {
   const plannedWork = { 2027: 185000, 2028: 340000, 2030: 520000, 2033: 415000 };
   const annualContribution = 248000;
@@ -513,6 +557,20 @@ navLinks.forEach(link => link.addEventListener('click', event => {
 }));
 
 document.querySelectorAll('[data-goto]').forEach(link => link.addEventListener('click', () => showPage(link.dataset.goto)));
+document.getElementById('unit-search').addEventListener('input', applyUnitFilters);
+['unit-type-filter', 'unit-occupancy-filter', 'unit-status-filter', 'unit-levy-min', 'unit-levy-max'].forEach(id => {
+  document.getElementById(id).addEventListener('input', applyUnitFilters);
+  document.getElementById(id).addEventListener('change', applyUnitFilters);
+});
+document.getElementById('unit-filter-toggle').addEventListener('click', event => {
+  const panel = document.getElementById('unit-advanced-filters');
+  const expanded = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !expanded);
+  event.currentTarget.setAttribute('aria-expanded', String(expanded));
+});
+document.getElementById('unit-filter-reset').addEventListener('click', resetUnitFilters);
+applyUnitFilters();
+
 document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
   const action = button.dataset.action;
   if (action === 'view-annual-forecast') {
