@@ -76,8 +76,81 @@ document.querySelectorAll('.report-card > button[data-action="export"]').forEach
 const pageNames = {
   dashboard: 'Overview', units: 'Units', budgets: 'Budgets', transactions: 'Transactions',
   accounts: 'Chart of accounts', maintenance: 'Reserve planner',
-  reports: 'Reports & exports', imports: 'Data imports', settings: 'Scheme settings'
+  reports: 'Reports & exports', imports: 'Data imports', settings: 'Scheme settings',
+  'budget-workspace': 'Budget editor'
 };
+
+const budgetTemplates = {
+  admin: [
+    { type: 'income', code: '4000', name: 'Levy contributions', prior: 927000, actual: 927000, proposed: 987300 },
+    { type: 'income', code: '4100', name: 'Interest received', prior: 18000, actual: 21850, proposed: 22000 },
+    { type: 'expense', code: '5100', name: 'Insurance', prior: 245000, actual: 239600, proposed: 260000 },
+    { type: 'expense', code: '5200', name: 'Repairs & maintenance', prior: 180000, actual: 161320, proposed: 190000 },
+    { type: 'expense', code: '5300', name: 'Cleaning & grounds', prior: 144000, actual: 139400, proposed: 151200 },
+    { type: 'expense', code: '5400', name: 'Utilities', prior: 216000, actual: 208940, proposed: 224000 }
+  ],
+  reserve: [
+    { type: 'income', code: '4200', name: 'Reserve fund contributions', prior: 232000, actual: 240000, proposed: 248000 },
+    { type: 'income', code: '4210', name: 'Reserve fund interest', prior: 10000, actual: 12500, proposed: 12000 },
+    { type: 'expense', code: '6200', name: 'Roof waterproofing', prior: 40000, actual: 0, proposed: 42500 },
+    { type: 'expense', code: '6210', name: 'Lift modernization', prior: 60000, actual: 0, proposed: 65000 },
+    { type: 'expense', code: '6220', name: 'Boundary wall & painting', prior: 58000, actual: 0, proposed: 61667 },
+    { type: 'expense', code: '6230', name: 'Generator replacement', prior: 44000, actual: 0, proposed: 46111 }
+  ]
+};
+let budgetWorkspace = { admin: [], reserve: [] };
+let activeBudgetFund = 'admin';
+
+function formatCurrency(amount) {
+  return `R ${Number(amount || 0).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function getBudgetTotals(fund) {
+  return budgetWorkspace[fund].reduce((totals, line) => {
+    totals[line.type] += Number(line.proposed) || 0;
+    return totals;
+  }, { income: 0, expense: 0 });
+}
+
+function updateBudgetWorkspaceTotals() {
+  const admin = getBudgetTotals('admin');
+  const reserve = getBudgetTotals('reserve');
+  const active = getBudgetTotals(activeBudgetFund);
+  document.getElementById('workspace-admin-total').textContent = formatCurrency(admin.income - admin.expense);
+  document.getElementById('workspace-reserve-total').textContent = formatCurrency(reserve.income - reserve.expense);
+  document.getElementById('workspace-income-total').textContent = formatCurrency(admin.income + reserve.income);
+  document.getElementById('workspace-net-total').textContent = formatCurrency(admin.income + reserve.income - admin.expense - reserve.expense);
+  document.getElementById('workspace-fund-total').textContent = formatCurrency(active.income - active.expense);
+  document.getElementById('workspace-fund-total-label').textContent = `${activeBudgetFund === 'admin' ? 'Administrative' : 'Reserve'} fund net ${active.income - active.expense < 0 ? 'deficit' : 'surplus'}`;
+}
+
+function renderBudgetWorkspace() {
+  const rows = budgetWorkspace[activeBudgetFund];
+  const body = document.getElementById('budget-editor-rows');
+  const sections = [
+    { type: 'income', label: 'INCOME' },
+    { type: 'expense', label: 'EXPENDITURE' }
+  ];
+  body.innerHTML = sections.map(section => {
+    const sectionRows = rows.map((line, index) => ({ line, index })).filter(item => item.line.type === section.type);
+    if (!sectionRows.length) return '';
+    return `<tr class="section-row"><td colspan="7">${section.label}</td></tr>${sectionRows.map(({ line, index }) => `<tr><td class="account-code">${escapeHtml(line.code || '—')}</td><td><input class="budget-line-name" aria-label="Budget account name" data-budget-name="${index}" value="${escapeHtml(line.name)}"></td><td>${formatCurrency(line.prior)}</td><td>${formatCurrency(line.actual)}</td><td><div class="budget-amount-input"><span>R</span><input type="number" min="0" step="0.01" aria-label="Proposed annual budget for ${escapeHtml(line.name)}" data-budget-amount="${index}" value="${Number(line.proposed) || 0}"></div></td><td>${formatCurrency((Number(line.proposed) || 0) / 12)}</td><td><button class="row-action" data-budget-remove="${index}" aria-label="Remove ${escapeHtml(line.name)}">×</button></td></tr>`).join('')}`;
+  }).join('');
+  document.querySelectorAll('[data-budget-fund]').forEach(tab => tab.classList.toggle('active', tab.dataset.budgetFund === activeBudgetFund));
+  const fundName = activeBudgetFund === 'admin' ? 'Administrative' : 'Reserve';
+  document.getElementById('workspace-fund-title').textContent = `${fundName} fund budget`;
+  document.getElementById('workspace-fund-eyebrow').textContent = `${fundName.toUpperCase()} FUND · DRAFT`;
+  updateBudgetWorkspaceTotals();
+}
+
+function openBudgetWorkspace(year, copySource) {
+  const useExisting = !copySource.toLowerCase().includes('blank');
+  budgetWorkspace = Object.fromEntries(Object.entries(budgetTemplates).map(([fund, rows]) => [fund, rows.map(row => ({ ...row, prior: useExisting ? row.prior : 0, actual: useExisting ? row.actual : 0, proposed: useExisting ? row.proposed : 0 }))]));
+  activeBudgetFund = 'admin';
+  document.getElementById('budget-workspace-year').textContent = year || 'New financial year';
+  renderBudgetWorkspace();
+  showPage('budget-workspace');
+}
 
 function showPage(page) {
   if (!pageNames[page]) return;
@@ -247,6 +320,43 @@ document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', (
   }
 }));
 
+document.querySelectorAll('[data-budget-fund]').forEach(tab => tab.addEventListener('click', () => {
+  activeBudgetFund = tab.dataset.budgetFund;
+  renderBudgetWorkspace();
+}));
+
+document.getElementById('budget-editor-rows').addEventListener('input', event => {
+  const amountIndex = event.target.dataset.budgetAmount;
+  const nameIndex = event.target.dataset.budgetName;
+  if (amountIndex !== undefined) {
+    budgetWorkspace[activeBudgetFund][Number(amountIndex)].proposed = Math.max(0, Number(event.target.value) || 0);
+    const monthlyCell = event.target.closest('tr').cells[5];
+    monthlyCell.textContent = formatCurrency(budgetWorkspace[activeBudgetFund][Number(amountIndex)].proposed / 12);
+    updateBudgetWorkspaceTotals();
+  } else if (nameIndex !== undefined) {
+    budgetWorkspace[activeBudgetFund][Number(nameIndex)].name = event.target.value;
+  }
+});
+
+document.getElementById('budget-editor-rows').addEventListener('click', event => {
+  const removeButton = event.target.closest('[data-budget-remove]');
+  if (!removeButton) return;
+  budgetWorkspace[activeBudgetFund].splice(Number(removeButton.dataset.budgetRemove), 1);
+  renderBudgetWorkspace();
+});
+
+document.querySelector('[data-budget-add]').addEventListener('click', () => {
+  budgetWorkspace[activeBudgetFund].push({ type: 'expense', code: '', name: 'New budget line', prior: 0, actual: 0, proposed: 0 });
+  renderBudgetWorkspace();
+  const nameInput = document.querySelector('#budget-editor-rows tr:last-child [data-budget-name]');
+  if (nameInput) {
+    nameInput.focus();
+    nameInput.select();
+  }
+});
+
+document.querySelector('[data-budget-save]').addEventListener('click', () => toastMessage('Draft updated for this browser session.'));
+
 document.getElementById('menu-toggle').addEventListener('click', () => sidebar.classList.toggle('open'));
 document.getElementById('modal-close').addEventListener('click', closeModal);
 document.getElementById('cancel-modal').addEventListener('click', closeModal);
@@ -290,6 +400,13 @@ continueImport.addEventListener('click', () => {
     if (invalid) {
       invalid.focus();
       invalid.reportValidity();
+      return;
+    }
+    if (modalAction === 'new-budget') {
+      const year = modalFields.querySelector('[name="year"]').value.trim();
+      const copySource = modalFields.querySelector('[name="copy"]').value;
+      closeModal();
+      openBudgetWorkspace(year, copySource);
       return;
     }
     const messages = {
