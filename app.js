@@ -17,7 +17,7 @@ let modalAction = 'import';
 const pageNames = {
   dashboard: 'Overview', units: 'Units', budgets: 'Budgets', transactions: 'Transactions',
   accounts: 'Chart of accounts', maintenance: 'Reserve planner',
-  reports: 'Reports & exports', imports: 'Data imports'
+  reports: 'Reports & exports', imports: 'Data imports', settings: 'Scheme settings'
 };
 
 function showPage(page) {
@@ -84,13 +84,13 @@ function openFormModal(action, unitCode) {
       title: 'Add a unit',
       copy: 'Add the registered owner and indicate whether the unit is owner-occupied or rented.',
       cta: 'Add unit',
-      fields: '<div class="form-row"><label>Unit / section number<input required name="unit" placeholder="e.g. Unit 09"></label><label>Unit type<select name="type"><option>Residential</option><option>Commercial</option><option>Utility</option></select></label></div><label>Occupancy type<select name="occupancy" class="occupancy-select"><option value="owner">Owner occupied</option><option value="tenant">Tenant occupied / rented</option></select></label><div class="form-section-title">REGISTERED OWNER</div><div class="form-row"><label>Owner name / entity<input required name="owner" placeholder="Registered owner"></label><label>Owner phone<input name="ownerPhone" type="tel" placeholder="Contact number"></label></div><label>Owner email<input name="ownerEmail" type="email" placeholder="owner@example.com"></label><div class="conditional-fields tenant-fields hidden"><div class="form-section-title">TENANT / RENTER</div><div class="form-row"><label>Tenant name<input name="tenant" placeholder="Tenant name"></label><label>Tenant phone<input name="tenantPhone" type="tel" placeholder="Contact number"></label></div><label>Tenant email<input name="tenantEmail" type="email" placeholder="tenant@example.com"></label></div><div class="form-section-title">MONTHLY LEVY ALLOCATION</div><div class="form-row"><label>Administrative component (R)<input name="adminLevy" class="levy-input" data-levy-admin type="number" min="0" step="0.01" placeholder="0.00"></label><label>Reserve component (R)<input name="reserveLevy" class="levy-input" data-levy-reserve type="number" min="0" step="0.01" placeholder="0.00"></label></div><div class="form-row"><label>Full monthly levy (R)<input readonly data-levy-total value="R 0.00"></label><label>Share of scheme total<input readonly data-levy-share value="0.0000%"></label></div><div class="form-row"><label>Participation quota (%)<input required name="pq" type="number" min="0" max="100" step="0.0001" placeholder="0.0000"></label><label>Exclusive-use areas<input name="eua" placeholder="e.g. Parking P09"></label></div>'
+      fields: '<div class="form-row"><label>Unit / section number<input required name="unit" placeholder="e.g. Unit 09"></label><label>Unit type<select name="type"><option>Residential</option><option>Commercial</option><option>Utility</option></select></label></div><label>Occupancy type<select name="occupancy" class="occupancy-select"><option value="owner">Owner occupied</option><option value="tenant">Tenant occupied / rented</option></select></label><div class="form-section-title">REGISTERED OWNER</div><div class="form-row"><label>Owner name / entity<input required name="owner" placeholder="Registered owner"></label><label>Owner phone<input name="ownerPhone" type="tel" placeholder="Contact number"></label></div><label>Owner email<input name="ownerEmail" type="email" placeholder="owner@example.com"></label><div class="form-row"><label>Owner ID / passport number<input name="ownerId" placeholder="ID or passport number"></label><label>Owner mailing address (if different)<input name="ownerAddress" placeholder="Mailing address"></label></div><div class="conditional-fields tenant-fields hidden"><div class="form-section-title">TENANT / RENTER</div><div class="form-row"><label>Tenant name<input name="tenant" placeholder="Tenant name"></label><label>Tenant phone<input name="tenantPhone" type="tel" placeholder="Contact number"></label></div><label>Tenant email<input name="tenantEmail" type="email" placeholder="tenant@example.com"></label><div class="form-row"><label>Tenant ID / passport number<input name="tenantId" placeholder="ID or passport number"></label><label>Tenant mailing address (if different)<input name="tenantAddress" placeholder="Mailing address"></label></div></div><div class="form-section-title">MONTHLY LEVY ALLOCATION</div><div class="form-row"><label>Administrative component (R)<input name="adminLevy" class="levy-input" data-levy-admin type="number" min="0" step="0.01" placeholder="0.00"></label><label>Reserve component (R)<input name="reserveLevy" class="levy-input" data-levy-reserve type="number" min="0" step="0.01" placeholder="0.00"></label></div><div class="form-row"><label>Full monthly levy (R)<input readonly data-levy-total value="R 0.00"></label><label>Share of scheme total<input readonly data-levy-share value="0.0000%"></label></div><div class="form-row"><label>Participation quota (%)<input required name="pq" type="number" min="0" max="100" step="0.0001" placeholder="0.0000"></label><label>Exclusive-use areas<input name="eua" placeholder="e.g. Parking P09"></label></div>'
     },
     'edit-unit': {
       title: `Edit ${unitCode || 'unit'}`,
       copy: 'Update registered owner, occupancy, tenant and levy details for this unit.',
       cta: 'Save changes',
-      fields: `<div class="form-row"><label>Unit / section number<input required name="unit" value="${escapeHtml(unitCode || 'Unit 01')}"></label><label>Unit type<select name="type"><option selected>Residential</option><option>Commercial</option><option>Utility</option></select></label></div><label>Occupancy type<select name="occupancy" class="occupancy-select"><option value="owner" ${occupancyForUnit(unitCode) === 'owner' ? 'selected' : ''}>Owner occupied</option><option value="tenant" ${occupancyForUnit(unitCode) === 'tenant' ? 'selected' : ''}>Tenant occupied / rented</option></select></label><div class="form-section-title">REGISTERED OWNER</div><div class="form-row"><label>Owner name / entity<input required name="owner" value="${escapeHtml(ownerForUnit(unitCode))}"></label><label>Owner phone<input name="ownerPhone" type="tel" value="${escapeHtml(phoneForUnit(unitCode))}"></label></div><label>Owner email<input name="ownerEmail" type="email" value="${escapeHtml(emailForUnit(unitCode))}"></label><div class="conditional-fields tenant-fields ${occupancyForUnit(unitCode) === 'tenant' ? '' : 'hidden'}"><div class="form-section-title">TENANT / RENTER</div><div class="form-row"><label>Tenant name<input name="tenant" value="${escapeHtml(tenantForUnit(unitCode))}" placeholder="Tenant name"></label><label>Tenant phone<input name="tenantPhone" type="tel" value="${escapeHtml(tenantPhoneForUnit(unitCode))}" placeholder="Contact number"></label></div><label>Tenant email<input name="tenantEmail" type="email" value="${escapeHtml(tenantEmailForUnit(unitCode))}" placeholder="tenant@example.com"></label></div><div class="form-section-title">MONTHLY LEVY ALLOCATION</div><div class="form-row"><label>Administrative component (R)<input name="adminLevy" class="levy-input" data-levy-admin type="number" min="0" step="0.01" value="${adminLevyForUnit(unitCode)}"></label><label>Reserve component (R)<input name="reserveLevy" class="levy-input" data-levy-reserve type="number" min="0" step="0.01" value="${reserveLevyForUnit(unitCode)}"></label></div><div class="form-row"><label>Full monthly levy (R)<input readonly data-levy-total value="R ${levyForUnit(unitCode)}"></label><label>Share of scheme total<input readonly data-levy-share value="${shareForUnit(unitCode)}%"></label></div><div class="form-row"><label>Participation quota (%)<input required name="pq" type="number" min="0" max="100" step="0.0001" value="${pqForUnit(unitCode)}"></label><label>Exclusive-use areas<input name="eua" value="${escapeHtml(euaForUnit(unitCode))}"></label></div><label>Status<select name="status"><option selected>Active</option><option>Inactive</option></select></label>`
+      fields: `<div class="form-row"><label>Unit / section number<input required name="unit" value="${escapeHtml(unitCode || 'Unit 01')}"></label><label>Unit type<select name="type"><option selected>Residential</option><option>Commercial</option><option>Utility</option></select></label></div><label>Occupancy type<select name="occupancy" class="occupancy-select"><option value="owner" ${occupancyForUnit(unitCode) === 'owner' ? 'selected' : ''}>Owner occupied</option><option value="tenant" ${occupancyForUnit(unitCode) === 'tenant' ? 'selected' : ''}>Tenant occupied / rented</option></select></label><div class="form-section-title">REGISTERED OWNER</div><div class="form-row"><label>Owner name / entity<input required name="owner" value="${escapeHtml(ownerForUnit(unitCode))}"></label><label>Owner phone<input name="ownerPhone" type="tel" value="${escapeHtml(phoneForUnit(unitCode))}"></label></div><label>Owner email<input name="ownerEmail" type="email" value="${escapeHtml(emailForUnit(unitCode))}"></label><div class="form-row"><label>Owner ID / passport number<input name="ownerId" value="${escapeHtml(ownerIdForUnit(unitCode))}" placeholder="ID or passport number"></label><label>Owner mailing address (if different)<input name="ownerAddress" value="${escapeHtml(ownerAddressForUnit(unitCode))}" placeholder="Mailing address"></label></div><div class="conditional-fields tenant-fields ${occupancyForUnit(unitCode) === 'tenant' ? '' : 'hidden'}"><div class="form-section-title">TENANT / RENTER</div><div class="form-row"><label>Tenant name<input name="tenant" value="${escapeHtml(tenantForUnit(unitCode))}" placeholder="Tenant name"></label><label>Tenant phone<input name="tenantPhone" type="tel" value="${escapeHtml(tenantPhoneForUnit(unitCode))}" placeholder="Contact number"></label></div><label>Tenant email<input name="tenantEmail" type="email" value="${escapeHtml(tenantEmailForUnit(unitCode))}" placeholder="tenant@example.com"></label><div class="form-row"><label>Tenant ID / passport number<input name="tenantId" value="${escapeHtml(tenantIdForUnit(unitCode))}" placeholder="ID or passport number"></label><label>Tenant mailing address (if different)<input name="tenantAddress" value="${escapeHtml(tenantAddressForUnit(unitCode))}" placeholder="Mailing address"></label></div></div><div class="form-section-title">MONTHLY LEVY ALLOCATION</div><div class="form-row"><label>Administrative component (R)<input name="adminLevy" class="levy-input" data-levy-admin type="number" min="0" step="0.01" value="${adminLevyForUnit(unitCode)}"></label><label>Reserve component (R)<input name="reserveLevy" class="levy-input" data-levy-reserve type="number" min="0" step="0.01" value="${reserveLevyForUnit(unitCode)}"></label></div><div class="form-row"><label>Full monthly levy (R)<input readonly data-levy-total value="R ${levyForUnit(unitCode)}"></label><label>Share of scheme total<input readonly data-levy-share value="${shareForUnit(unitCode)}%"></label></div><div class="form-row"><label>Participation quota (%)<input required name="pq" type="number" min="0" max="100" step="0.0001" value="${pqForUnit(unitCode)}"></label><label>Exclusive-use areas<input name="eua" value="${escapeHtml(euaForUnit(unitCode))}"></label></div><label>Status<select name="status"><option selected>Active</option><option>Inactive</option></select></label>`
     },
     'export': {
       title: 'Export a report',
@@ -250,6 +250,109 @@ function ownerForUnit(unitCode) {
   return owners[unitCode] || '';
 }
 
+const settingsForm = document.getElementById('scheme-settings-form');
+const settingsSaveStatus = document.getElementById('settings-save-status');
+const settingsStorageKey = 'havenLedgerSchemeSettings';
+
+function loadSchemeSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(settingsStorageKey) || '{}');
+    for (const [name, value] of Object.entries(saved.fields || {})) {
+      const elements = [...settingsForm.querySelectorAll(`[name="${CSS.escape(name)}"]`)];
+      elements.forEach((element, index) => {
+        if (element.type === 'checkbox') element.checked = Boolean(value);
+        else if (Array.isArray(value)) element.value = value[index] ?? '';
+        else element.value = value;
+      });
+    }
+    const rows = settingsForm.querySelector('#trustee-rows');
+    if (Array.isArray(saved.trustees)) {
+      rows.innerHTML = '';
+      saved.trustees.forEach(person => rows.appendChild(createTrusteeRow(person)));
+      if (!saved.trustees.length) rows.appendChild(createTrusteeRow());
+    }
+    settingsSaveStatus.textContent = saved.savedAt ? `Saved in this browser · ${new Date(saved.savedAt).toLocaleString()}` : 'Unsaved changes';
+  } catch (error) {
+    settingsSaveStatus.textContent = 'Settings are available for editing';
+  }
+}
+
+function createTrusteeRow(person = {}) {
+  const row = document.createElement('tr');
+  row.className = 'trustee-row';
+  row.innerHTML = `<td><input name="trusteeName" placeholder="Full name" value="${escapeHtml(person.name || '')}"></td><td><select name="trusteeRole"><option ${person.role === 'Trustee' || !person.role ? 'selected' : ''}>Trustee</option><option ${person.role === 'Chairperson' ? 'selected' : ''}>Chairperson</option><option ${person.role === 'Treasurer' ? 'selected' : ''}>Treasurer</option><option ${person.role === 'Secretary' ? 'selected' : ''}>Secretary</option></select></td><td><input name="trusteeId" placeholder="ID / passport" value="${escapeHtml(person.id || '')}"></td><td><input name="trusteePhone" placeholder="Phone" value="${escapeHtml(person.phone || '')}"></td><td><input name="trusteeEmail" placeholder="Email" value="${escapeHtml(person.email || '')}"></td><td><button class="remove-trustee" type="button" aria-label="Remove trustee">×</button></td>`;
+  return row;
+}
+
+function collectSchemeSettings() {
+  const fields = {};
+  [...settingsForm.elements].filter(element => element.name && !element.name.startsWith('trustee')).forEach(element => {
+    fields[element.name] = element.type === 'checkbox' ? element.checked : element.value;
+  });
+  const trustees = [...settingsForm.querySelectorAll('.trustee-row')].map(row => ({
+    name: row.querySelector('[name="trusteeName"]').value.trim(),
+    role: row.querySelector('[name="trusteeRole"]').value,
+    id: row.querySelector('[name="trusteeId"]').value.trim(),
+    phone: row.querySelector('[name="trusteePhone"]').value.trim(),
+    email: row.querySelector('[name="trusteeEmail"]').value.trim()
+  })).filter(person => person.name || person.id || person.phone || person.email);
+  return { fields, trustees, savedAt: new Date().toISOString() };
+}
+
+if (settingsForm) {
+  loadSchemeSettings();
+  settingsForm.addEventListener('input', () => { settingsSaveStatus.textContent = 'Unsaved changes'; });
+  settingsForm.addEventListener('change', () => { settingsSaveStatus.textContent = 'Unsaved changes'; });
+  settingsForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const start = settingsForm.elements.namedItem('financialYearStart').value;
+    const end = settingsForm.elements.namedItem('financialYearEnd').value;
+    if (start && end && end <= start) {
+      settingsForm.elements.namedItem('financialYearEnd').setCustomValidity('Financial year end must be after the start date.');
+      settingsForm.elements.namedItem('financialYearEnd').reportValidity();
+      return;
+    }
+    settingsForm.elements.namedItem('financialYearEnd').setCustomValidity('');
+    const data = collectSchemeSettings();
+    try {
+      localStorage.setItem(settingsStorageKey, JSON.stringify(data));
+      settingsSaveStatus.textContent = `Saved in this browser · ${new Date(data.savedAt).toLocaleString()}`;
+      toastMessage('Scheme settings saved in this browser.');
+    } catch (error) {
+      toastMessage('Could not save these settings in browser storage.');
+    }
+  });
+  document.getElementById('add-trustee').addEventListener('click', () => {
+    settingsForm.querySelector('#trustee-rows').appendChild(createTrusteeRow());
+    settingsSaveStatus.textContent = 'Unsaved changes';
+  });
+  settingsForm.querySelector('#trustee-rows').addEventListener('click', event => {
+    if (!event.target.closest('.remove-trustee')) return;
+    const rows = settingsForm.querySelectorAll('.trustee-row');
+    if (rows.length <= 1) {
+      toastMessage('Keep at least one trustee row in the register.');
+      return;
+    }
+    event.target.closest('.trustee-row').remove();
+    settingsSaveStatus.textContent = 'Unsaved changes';
+  });
+  const resetSettings = () => {
+    if (localStorage.getItem(settingsStorageKey)) {
+      loadSchemeSettings();
+    } else {
+      settingsForm.reset();
+      const rows = settingsForm.querySelector('#trustee-rows');
+      rows.innerHTML = '';
+      rows.appendChild(createTrusteeRow());
+      rows.appendChild(createTrusteeRow());
+      settingsSaveStatus.textContent = 'Unsaved changes';
+    }
+    toastMessage('Unsaved changes discarded.');
+  };
+  document.getElementById('reset-settings').addEventListener('click', resetSettings);
+  document.getElementById('reset-settings-bottom').addEventListener('click', resetSettings);
+}
+
 const sampleUnitDetails = {
   'Unit 01': { occupancy: 'owner', phone: '082 555 0101', email: 'alex.mokoena@example.com', tenant: '', tenantPhone: '', tenantEmail: '', pq: '2.0840', adminLevy: '1792.24', reserveLevy: '430.69', levy: '2222.93', share: '2.0840', eua: 'Parking P01' },
   'Unit 02': { occupancy: 'tenant', phone: '082 555 0102', email: 'd.jacobs@example.com', tenant: 'Priya Nair', tenantPhone: '082 555 0122', tenantEmail: 'priya.nair@example.com', pq: '1.9680', adminLevy: '1692.48', reserveLevy: '406.72', levy: '2099.20', share: '1.9680', eua: 'Parking P02, Store S02' },
@@ -268,9 +371,13 @@ function unitValue(unitCode, key) {
 function occupancyForUnit(unitCode) { return unitValue(unitCode, 'occupancy') || 'owner'; }
 function phoneForUnit(unitCode) { return unitValue(unitCode, 'phone'); }
 function emailForUnit(unitCode) { return unitValue(unitCode, 'email'); }
+function ownerIdForUnit(unitCode) { return unitValue(unitCode, 'ownerId'); }
+function ownerAddressForUnit(unitCode) { return unitValue(unitCode, 'ownerAddress'); }
 function tenantForUnit(unitCode) { return unitValue(unitCode, 'tenant'); }
 function tenantPhoneForUnit(unitCode) { return unitValue(unitCode, 'tenantPhone'); }
 function tenantEmailForUnit(unitCode) { return unitValue(unitCode, 'tenantEmail'); }
+function tenantIdForUnit(unitCode) { return unitValue(unitCode, 'tenantId'); }
+function tenantAddressForUnit(unitCode) { return unitValue(unitCode, 'tenantAddress'); }
 function pqForUnit(unitCode) { return unitValue(unitCode, 'pq') || '0.0000'; }
 function levyForUnit(unitCode) { return unitValue(unitCode, 'levy') || '0.00'; }
 function adminLevyForUnit(unitCode) { return unitValue(unitCode, 'adminLevy') || '0.00'; }
