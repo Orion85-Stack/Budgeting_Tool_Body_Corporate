@@ -299,6 +299,7 @@ function updateBudgetWorkspaceTotals() {
   document.getElementById('workspace-fund-total').textContent = formatCurrency(active.income - active.expense);
   document.getElementById('workspace-fund-total-label').textContent = `${activeBudgetFund === 'admin' ? 'Administrative' : 'Reserve'} fund net ${active.income - active.expense < 0 ? 'deficit' : 'surplus'}`;
   renderBudgetComparisons();
+  renderUnitLevyImpact();
 }
 
 function renderBudgetWorkspace() {
@@ -413,6 +414,7 @@ function showPage(page) {
   crumb.textContent = pageNames[page];
   sidebar.classList.remove('open');
   syncSidebarToggle();
+  if (page === 'units') renderUnitLevyImpact();
   if (page === 'profit-loss') {
     updateFinancialPnlPeriods();
     renderFinancialProfitLoss();
@@ -459,6 +461,70 @@ function applyUnitFilters() {
   const activeCount = [searchTerm, unitType, occupancy, status, minimumLevy > 0, maximumInput !== ''].filter(Boolean).length;
   document.getElementById('unit-filter-count').textContent = activeCount ? `(${activeCount})` : '';
   document.getElementById('unit-filter-toggle').classList.toggle('active', activeCount > 0);
+}
+
+function parseUnitCurrency(value) {
+  const numeric = String(value || '').replace(/[^\d,.-]/g, '');
+  if (numeric.includes(',') && numeric.includes('.')) return Number(numeric.replace(/,/g, '')) || 0;
+  if (numeric.includes(',')) return Number(numeric.replace(',', '.')) || 0;
+  return Number(numeric) || 0;
+}
+
+function getLevyContributionBudget(fund) {
+  const draftLines = budgetWorkspace[fund]?.length
+    ? budgetWorkspace[fund]
+    : savedBudgetDraft?.funds?.[fund]?.length
+      ? savedBudgetDraft.funds[fund]
+      : getPeriodBudgetLines(fund);
+  const expectedCode = fund === 'admin' ? '4000' : '4200';
+  return draftLines.find(line => line.type === 'income' && String(line.code) === expectedCode)
+    || draftLines.find(line => line.type === 'income' && /levy|contribution/i.test(line.name))
+    || { proposed: 0 };
+}
+
+function renderUnitLevyImpact() {
+  const rowsTarget = document.getElementById('unit-levy-impact-rows');
+  if (!rowsTarget) return;
+
+  const unitRows = [...document.querySelectorAll('#unit-table-rows tr:not(#unit-filter-empty)')]
+    .filter(row => row.cells.length > 10 && !row.cells[10].textContent.toLowerCase().includes('inactive'));
+  const units = unitRows.map(row => ({
+    code: row.cells[0].querySelector('strong')?.textContent.trim() || row.cells[0].textContent.trim(),
+    quota: parseUnitCurrency(row.cells[4].textContent.replace('%', '')),
+    currentAdmin: parseUnitCurrency(row.cells[6].textContent),
+    currentReserve: parseUnitCurrency(row.cells[7].textContent)
+  }));
+  const totalQuota = units.reduce((sum, unit) => sum + unit.quota, 0);
+  const currentAdmin = totalQuota ? units.reduce((sum, unit) => sum + unit.currentAdmin, 0) / (totalQuota / 100) : 0;
+  const currentReserve = totalQuota ? units.reduce((sum, unit) => sum + unit.currentReserve, 0) / (totalQuota / 100) : 0;
+  const proposedAdmin = (Number(getLevyContributionBudget('admin').proposed) || 0) / 12;
+  const proposedReserve = (Number(getLevyContributionBudget('reserve').proposed) || 0) / 12;
+  const currentTotal = currentAdmin + currentReserve;
+  const proposedTotal = proposedAdmin + proposedReserve;
+  const totalChange = proposedTotal - currentTotal;
+  const totalChangePercent = currentTotal ? totalChange / currentTotal * 100 : 0;
+  const changeClass = totalChange > 0 ? 'variance-unfavourable' : totalChange < 0 ? 'variance-favourable' : '';
+
+  document.getElementById('unit-impact-admin-total').textContent = formatCurrency(proposedAdmin);
+  document.getElementById('unit-impact-reserve-total').textContent = formatCurrency(proposedReserve);
+  document.getElementById('unit-impact-proposed-total').textContent = formatCurrency(proposedTotal);
+  const changeTarget = document.getElementById('unit-impact-total-change');
+  changeTarget.textContent = `${formatSignedCurrency(totalChange)} (${totalChangePercent > 0 ? '+' : ''}${totalChangePercent.toFixed(1)}%)`;
+  changeTarget.className = changeClass;
+  document.getElementById('unit-impact-period').textContent = `${document.getElementById('budget-workspace-year').textContent} DRAFT BUDGET`;
+  document.getElementById('unit-impact-basis').textContent = `Uses ${units.length} active unit rows with ${totalQuota.toFixed(4)}% recorded participation quota; current scheme levy is scaled to the recorded quota total.`;
+
+  rowsTarget.innerHTML = units.map(unit => {
+    const proposedAdminUnit = proposedAdmin * unit.quota / 100;
+    const proposedReserveUnit = proposedReserve * unit.quota / 100;
+    const currentUnitTotal = unit.currentAdmin + unit.currentReserve;
+    const proposedUnitTotal = proposedAdminUnit + proposedReserveUnit;
+    const unitChange = proposedUnitTotal - currentUnitTotal;
+    const unitChangePercent = currentUnitTotal ? unitChange / currentUnitTotal * 100 : 0;
+    const unitChangeClass = unitChange > 0 ? 'variance-unfavourable' : unitChange < 0 ? 'variance-favourable' : '';
+    const percentLabel = `${unitChangePercent > 0 ? '+' : ''}${unitChangePercent.toFixed(1)}%`;
+    return `<tr><td><strong>${escapeHtml(unit.code)}</strong></td><td>${unit.quota.toFixed(4)}%</td><td>${formatCurrency(unit.currentAdmin)}</td><td>${formatCurrency(proposedAdminUnit)}</td><td>${formatCurrency(unit.currentReserve)}</td><td>${formatCurrency(proposedReserveUnit)}</td><td>${formatCurrency(currentUnitTotal)}</td><td><strong>${formatCurrency(proposedUnitTotal)}</strong></td><td class="${unitChangeClass}">${formatSignedCurrency(unitChange)}</td><td class="${unitChangeClass}">${percentLabel}</td></tr>`;
+  }).join('');
 }
 
 function resetUnitFilters() {
@@ -927,7 +993,18 @@ document.getElementById('unit-filter-toggle').addEventListener('click', event =>
   event.currentTarget.setAttribute('aria-expanded', String(expanded));
 });
 document.getElementById('unit-filter-reset').addEventListener('click', resetUnitFilters);
+document.querySelectorAll('[data-units-view]').forEach(tab => tab.addEventListener('click', () => {
+  const selectedView = tab.dataset.unitsView;
+  document.querySelectorAll('[data-units-view]').forEach(item => {
+    const active = item === tab;
+    item.classList.toggle('active', active);
+    item.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('[data-units-panel]').forEach(panel => panel.classList.toggle('hidden', panel.dataset.unitsPanel !== selectedView));
+  if (selectedView === 'levy-impact') renderUnitLevyImpact();
+}));
 applyUnitFilters();
+renderUnitLevyImpact();
 
 document.getElementById('account-search').addEventListener('input', applyAccountFilters);
 ['account-type-filter', 'account-fund-filter'].forEach(id => document.getElementById(id).addEventListener('change', applyAccountFilters));
