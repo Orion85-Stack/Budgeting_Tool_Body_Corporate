@@ -103,7 +103,7 @@ document.querySelectorAll('.report-card > button[data-action="export"]').forEach
 const pageNames = {
   dashboard: 'Overview', units: 'Units', budgets: 'Budgets', transactions: 'Transactions',
   accounts: 'Chart of accounts', maintenance: 'Reserve planner',
-  reports: 'Reports & exports', imports: 'Data imports', settings: 'Scheme settings',
+  'profit-loss': 'Profit & Loss', reports: 'Reports & exports', imports: 'Data imports', settings: 'Scheme settings',
   'budget-workspace': 'Budget editor', 'budget-pnl': 'Proposed Profit & Loss'
 };
 
@@ -140,6 +140,12 @@ let extraordinaryReview = { admin: [], reserve: [] };
 let activeBudgetFund = 'admin';
 let activeBudgetPageFund = 'admin';
 let activeProfitLossFund = 'admin';
+let financialPnlFund = 'admin';
+let financialPnlView = 'monthly';
+let financialPnlYear = '';
+let financialPnlMonth = 0;
+let financialPnlInitialized = false;
+let financialPnlMonthCount = 12;
 let selectedBudgetCategory = 'all';
 let selectedBudgetPeriod = '2026 / 27';
 const savedBudgetDraftKey = 'haven-ledger-budget-draft';
@@ -580,8 +586,127 @@ function financialYearLabelForDate(date) {
   return startYear === endYear ? String(startYear) : `${startYear} / ${String(endYear).slice(-2)}`;
 }
 
+function updateFinancialPnlPeriods() {
+  const yearSelect = document.getElementById('financial-pnl-year');
+  const monthSelect = document.getElementById('financial-pnl-month');
+  const periods = getFinancialYearInfo();
+  if (!yearSelect || !monthSelect) return;
+  if (periods) {
+    const availablePeriods = [periods.current, periods.prior, periods.twoPrior];
+    yearSelect.innerHTML = availablePeriods.map(period => `<option value="${period}">${period}</option>`).join('');
+    if (!availablePeriods.includes(financialPnlYear)) financialPnlYear = periods.current;
+    yearSelect.value = financialPnlYear;
+  }
+  const startInput = settingsForm?.elements.namedItem('financialYearStart');
+  const endInput = settingsForm?.elements.namedItem('financialYearEnd');
+  const configuredStart = startInput?.value || startInput?.defaultValue || '2026-10-01';
+  const configuredEnd = endInput?.value || endInput?.defaultValue || '2027-09-30';
+  const startValue = /^\d{4}-\d{2}-\d{2}$/.test(configuredStart) ? configuredStart : '2026-10-01';
+  const endValue = /^\d{4}-\d{2}-\d{2}$/.test(configuredEnd) && configuredEnd >= startValue ? configuredEnd : '2027-09-30';
+  const startMonth = Number(startValue.slice(5, 7));
+  const currentStartYear = Number(startValue.slice(0, 4));
+  const periodsFromCurrent = periods ? [periods.current, periods.prior, periods.twoPrior].indexOf(financialPnlYear) : 0;
+  const startYear = currentStartYear - Math.max(0, periodsFromCurrent);
+  const endYear = Number(endValue.slice(0, 4)) - Math.max(0, periodsFromCurrent);
+  const monthCursor = new Date(startYear, startMonth - 1, 1);
+  const lastMonth = new Date(endYear, Number(endValue.slice(5, 7)) - 1, 1);
+  const months = [];
+  while (monthCursor <= lastMonth && months.length < 24) {
+    months.push({ index: months.length, name: monthCursor.toLocaleString('en-ZA', { month: 'long' }), year: monthCursor.getFullYear() });
+    monthCursor.setMonth(monthCursor.getMonth() + 1);
+  }
+  if (!months.length) months.push({ index: 0, name: 'October', year: startYear });
+  financialPnlMonthCount = months.length;
+  monthSelect.innerHTML = months.map(month => `<option value="${month.index}">${month.name} ${month.year}</option>`).join('');
+  if (!financialPnlInitialized) {
+    const today = new Date();
+    const currentIndex = (today.getFullYear() - startYear) * 12 + today.getMonth() - (startMonth - 1);
+    financialPnlMonth = currentIndex >= 0 && currentIndex < months.length ? currentIndex : months.length - 1;
+    financialPnlInitialized = true;
+  }
+  financialPnlMonth = Math.max(0, Math.min(months.length - 1, financialPnlMonth));
+  monthSelect.value = String(financialPnlMonth);
+  if (periods) renderFinancialProfitLoss();
+}
+
+function renderFinancialProfitLoss() {
+  const periods = getFinancialYearInfo();
+  const yearSelect = document.getElementById('financial-pnl-year');
+  const monthSelect = document.getElementById('financial-pnl-month');
+  const rowsTarget = document.getElementById('financial-pnl-rows');
+  if (!periods || !yearSelect || !monthSelect || !rowsTarget) return;
+  const startValue = settingsForm.elements.namedItem('financialYearStart').value;
+  const startMonth = Number(startValue.slice(5, 7));
+  const currentStartYear = Number(startValue.slice(0, 4));
+  const periodLabels = [periods.current, periods.prior, periods.twoPrior];
+  const selectedYearOffset = Math.max(0, periodLabels.indexOf(yearSelect.value));
+  const startYear = currentStartYear - selectedYearOffset;
+  const selectedPeriod = periodLabels[selectedYearOffset] || periods.current;
+  const comparisonPeriod = periodLabels[selectedYearOffset + 1] || `${Number(selectedPeriod.slice(0, 4)) - 1} / ${String(Number(selectedPeriod.slice(0, 4))).slice(-2)}`;
+  const monthIndex = Number(monthSelect.value) || 0;
+  financialPnlMonth = monthIndex;
+  const selectedMonth = new Date(startYear, startMonth - 1 + monthIndex, 1);
+  const monthLabel = selectedMonth.toLocaleString('en-ZA', { month: 'long', year: 'numeric' });
+  const fundName = financialPnlFund === 'admin' ? 'Administrative' : 'Reserve';
+  const isAnnual = financialPnlView === 'annual';
+  const monthsIncluded = isAnnual ? monthIndex + 1 : 1;
+  const financialYearMonthCount = Math.max(1, financialPnlMonthCount);
+  const seasonalFactors = [0.94, 1.02, 1.06, 0.96, 1.01, 0.99, 1.04, 0.97, 1.03, 0.95, 1.05, 0.98];
+  const amountsForLine = line => {
+    const selectedBudgetAnnual = selectedYearOffset === 0 ? Number(line.proposed) : Number(line.prior) * Math.pow(0.94, selectedYearOffset - 1);
+    const selectedActualAnnual = selectedYearOffset === 0 ? selectedBudgetAnnual * (line.type === 'expense' ? 0.94 : 0.98) : Number(line.actual) * Math.pow(0.94, selectedYearOffset - 1);
+    const priorBudgetAnnual = selectedYearOffset === 0 ? Number(line.prior) : selectedBudgetAnnual * 0.94;
+    const priorActualAnnual = selectedYearOffset === 0 ? Number(line.actual) : selectedActualAnnual * 0.97;
+    const currentActualMonthly = index => (selectedActualAnnual / financialYearMonthCount) * seasonalFactors[index % 12];
+    const priorActualMonthly = index => (priorActualAnnual / financialYearMonthCount) * seasonalFactors[(index + 10) % 12];
+    const currentActual = isAnnual ? Array.from({ length: monthsIncluded }, (_, index) => currentActualMonthly(index)).reduce((a, b) => a + b, 0) : currentActualMonthly(monthIndex);
+    const priorActual = isAnnual ? Array.from({ length: monthsIncluded }, (_, index) => priorActualMonthly(index)).reduce((a, b) => a + b, 0) : priorActualMonthly(monthIndex);
+    const currentBudget = selectedBudgetAnnual * monthsIncluded / financialYearMonthCount;
+    const priorBudget = priorBudgetAnnual * monthsIncluded / financialYearMonthCount;
+    const sign = line.type === 'expense' ? -1 : 1;
+    const actualSigned = currentActual * sign;
+    const budgetSigned = currentBudget * sign;
+    const priorActualSigned = priorActual * sign;
+    const priorBudgetSigned = priorBudget * sign;
+    return { actual: actualSigned, budget: budgetSigned, variance: actualSigned - budgetSigned, priorActual: priorActualSigned, priorBudget: priorBudgetSigned, priorVariance: priorActualSigned - priorBudgetSigned, yearChange: actualSigned - priorActualSigned };
+  };
+  const formatVariance = amount => `${amount > 0 ? '+ ' : amount < 0 ? '− ' : ''}${formatCurrency(Math.abs(amount))}`;
+  const formatSigned = amount => amount < 0 ? `− ${formatCurrency(Math.abs(amount))}` : formatCurrency(amount);
+  const fundLines = budgetTemplates[financialPnlFund];
+  const enrichedLines = fundLines.map(line => ({ ...line, ...amountsForLine(line) }));
+  const totalValues = lines => lines.reduce((total, line) => {
+    ['actual', 'budget', 'variance', 'priorActual', 'priorBudget', 'priorVariance', 'yearChange'].forEach(key => { total[key] += line[key]; });
+    return total;
+  }, { actual: 0, budget: 0, variance: 0, priorActual: 0, priorBudget: 0, priorVariance: 0, yearChange: 0 });
+  const income = enrichedLines.filter(line => line.type === 'income');
+  const expenses = enrichedLines.filter(line => line.type === 'expense');
+  const totalsFor = lines => totalValues(lines);
+  const totalRows = (label, totals) => `<tr class="pnl-total-row"><td>${label}</td><td>${formatSigned(totals.actual)}</td><td>${formatSigned(totals.budget)}</td><td>${formatVariance(totals.variance)}</td><td>${formatSigned(totals.priorActual)}</td><td>${formatSigned(totals.priorBudget)}</td><td>${formatVariance(totals.priorVariance)}</td><td>${formatVariance(totals.yearChange)}</td></tr>`;
+  const detailRows = lines => lines.map(line => `<tr class="${line.type === 'income' ? 'pnl-income-row' : 'pnl-expense-row'}"><td><span class="account-code">${escapeHtml(line.code)}</span> ${escapeHtml(line.name)}</td><td>${formatSigned(line.actual)}</td><td>${formatSigned(line.budget)}</td><td>${formatVariance(line.variance)}</td><td>${formatSigned(line.priorActual)}</td><td>${formatSigned(line.priorBudget)}</td><td>${formatVariance(line.priorVariance)}</td><td>${formatVariance(line.yearChange)}</td></tr>`).join('');
+  const incomeTotals = totalsFor(income);
+  const expenseTotals = totalsFor(expenses);
+  const netTotals = totalValues(enrichedLines);
+  const periodText = isAnnual ? `YEAR TO DATE THROUGH ${monthLabel.toUpperCase()}` : monthLabel.toUpperCase();
+  document.getElementById('financial-pnl-period-label').textContent = `${periodText} · ${selectedPeriod}`;
+  document.getElementById('financial-pnl-fund-title').textContent = `${fundName} fund`;
+  document.getElementById('financial-pnl-year-label').textContent = `${selectedPeriod} vs ${comparisonPeriod}`;
+  document.getElementById('financial-pnl-current-actual-heading').innerHTML = `CURRENT ACTUAL<br><small>${isAnnual ? 'YEAR TO DATE' : 'MONTH'}</small>`;
+  document.getElementById('financial-pnl-current-budget-heading').innerHTML = `CURRENT BUDGET<br><small>${isAnnual ? 'YEAR TO DATE' : 'MONTH'}</small>`;
+  document.getElementById('financial-pnl-prior-actual-heading').innerHTML = `PRIOR YEAR ACTUAL<br><small>${isAnnual ? 'SAME PERIOD YTD' : 'SAME MONTH'}</small>`;
+  document.getElementById('financial-pnl-prior-budget-heading').innerHTML = `PRIOR YEAR BUDGET<br><small>${isAnnual ? 'SAME PERIOD YTD' : 'SAME MONTH'}</small>`;
+  document.getElementById('financial-pnl-actual-label').textContent = isAnnual ? 'CURRENT ACTUAL · YTD' : 'CURRENT ACTUAL · MONTH';
+  document.getElementById('financial-pnl-budget-label').textContent = isAnnual ? 'CURRENT BUDGET · YTD' : 'CURRENT BUDGET · MONTH';
+  document.getElementById('financial-pnl-prior-label').textContent = isAnnual ? 'PRIOR ACTUAL · SAME YTD' : 'PRIOR ACTUAL · SAME MONTH';
+  document.getElementById('financial-pnl-actual').textContent = formatSigned(netTotals.actual);
+  document.getElementById('financial-pnl-budget').textContent = formatSigned(netTotals.budget);
+  document.getElementById('financial-pnl-variance').textContent = formatVariance(netTotals.variance);
+  document.getElementById('financial-pnl-prior-actual').textContent = formatSigned(netTotals.priorActual);
+  rowsTarget.innerHTML = `<tr class="section-row"><td colspan="8">INCOME</td></tr>${detailRows(income)}${totalRows('Total income', incomeTotals)}<tr class="section-row"><td colspan="8">EXPENDITURE</td></tr>${detailRows(expenses)}${totalRows('Total expenses', expenseTotals)}<tr class="total-row pnl-net-row"><td>NET SURPLUS / (DEFICIT)</td><td>${formatSigned(netTotals.actual)}</td><td>${formatSigned(netTotals.budget)}</td><td>${formatVariance(netTotals.variance)}</td><td>${formatSigned(netTotals.priorActual)}</td><td>${formatSigned(netTotals.priorBudget)}</td><td>${formatVariance(netTotals.priorVariance)}</td><td>${formatVariance(netTotals.yearChange)}</td></tr>`;
+}
+
 function updateFinancialYearDisplays() {
   const periods = getFinancialYearInfo();
+  updateFinancialPnlPeriods();
   const current = periods?.current || '—';
   const prior = periods?.prior || '—';
   document.getElementById('global-financial-year').textContent = current;
@@ -842,6 +967,19 @@ document.getElementById('budget-category-filter').addEventListener('change', eve
 });
 document.getElementById('dashboard-period-select').addEventListener('change', event => updateDashboardPeriod(event.target.value));
 document.getElementById('reserve-view-select').addEventListener('change', applyReserveHorizon);
+document.getElementById('financial-pnl-view').addEventListener('change', event => {
+  financialPnlView = event.target.value;
+  renderFinancialProfitLoss();
+});
+document.getElementById('financial-pnl-year').addEventListener('change', event => {
+  financialPnlYear = event.target.value;
+  updateFinancialPnlPeriods();
+});
+document.getElementById('financial-pnl-fund').addEventListener('change', event => {
+  financialPnlFund = event.target.value;
+  renderFinancialProfitLoss();
+});
+document.getElementById('financial-pnl-month').addEventListener('change', renderFinancialProfitLoss);
 
 document.querySelectorAll('[data-budget-fund]').forEach(tab => tab.addEventListener('click', () => {
   activeBudgetFund = tab.dataset.budgetFund;
